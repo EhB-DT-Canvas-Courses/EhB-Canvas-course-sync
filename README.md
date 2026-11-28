@@ -360,6 +360,53 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 node sync.js --dry-run --json | jq -c 'select(.type == "warning") | [.file, .line, .code]'
 ```
 
+## Public export flags
+
+TI Cursusstudio builds a public course website from the dry-run output. These flags exist for that export. They only work with `--dry-run`, and without them the output is exactly what it was (the golden tests check this).
+
+```bash
+node sync.js --dry-run --json --public-markers --quiz-data .public/quizzes --page-data .public/pages.json --asset-base-url /assets/<course>
+```
+
+**`--public-markers`** adds stable `data-ti-*` attributes to the HTML, and nothing else, so a program can find elements without parsing the presentation markup:
+
+| Attribute | On |
+|---|---|
+| `data-ti-quiz="<quiz key>"` | The `ti_block_quiz` element of a Test jezelf (`module-1.md#test-jezelf-1-1-algorithm`) |
+| `data-ti-overview` | The course overview (`#ti_overview`) |
+| `data-ti-page-link="<file>#<anchor>"` | Every link in a page body written as a link to another page (`[1.6](./module-1.md#1_6)` → `module-1.md#1_6`) |
+| `data-ti-file="<project path>"` | Every download link (`content/files/module-1/pingtabel.csv`) |
+
+**`--quiz-data <dir>`** writes one JSON file per Test jezelf without problems: `<dir>/<slug of the key>.json`, the same names as `out/quizzes`. It describes the same parsed quiz the Canvas New Quiz is built from. Fields:
+
+- `id` (the file name), `key`, `title`, `file`, `experimental`
+- `questions[]`, each with:
+  - `id`: the first 16 hex characters of the sha256 of the question's source block. It is stable while the question text stays the same.
+  - `position`, `section`, `type`, `prompt` (HTML, with the same answer hint as in Canvas), `code`
+  - `options[{id, html}]`
+  - `correct`, which depends on the type:
+
+    | Type | `correct` |
+    |---|---|
+    | meerkeuze | a letter |
+    | meerdere antwoorden | letters |
+    | juist/fout | `true`/`false` |
+    | koppelen | `[{left, right}]` |
+    | ordenen | the items in order |
+    | categoriseren | `[{item, category}]` |
+    | numeriek | the parsed ranges |
+    | dropdown, woordenbank, invullen | one entry per blank: `<span data-blank="n">` in `prompt` |
+
+  - `distractors` for koppelen and categoriseren, `wordBank` for woordenbank
+  - `feedback{general, correct, incorrect, options{A: …}}`. "zie 1.1" becomes a link to `module-1.md#1_1` with `data-ti-page-link`.
+
+**`--page-data <file>`** writes every page as the tool sees it:
+
+- `file`, `title`
+- front matter: `published`, `home`, `module`, `order`, `moduleTitle`, `toc`, `tocMode`, `tocLabel`
+- `sections[{id, title, variant}]`: the anchors in the HTML and the `{.easy}`-style variant
+- `quizzes[key]`
+
 ## Tests
 
 `npm test` runs the tests in `test/` (Node's built-in test runner, no extra dependencies). `test/golden/` holds the dry-run output of the example `content/` (HTML, quiz payloads and the human log); the tests fail when any of it changes. After a deliberate change to the rendered output, run `node scripts/update-golden.js` and review the diff before committing. Publishing is tested against a small fake Canvas (`test/fake-canvas.js`). Course projects do not receive `test/` or `scripts/` through `npm run update`.
