@@ -10,6 +10,8 @@
 //   node sync.js --json             one JSON event per line on stdout instead of the human log (README "Machine-readable output")
 //   node sync.js --dry-run --only module-1.md       render and write only that page (fast preview)
 //   node sync.js --dry-run --asset-base-url <url>   images, downloads and logos point at <url>/<project path>
+//   node sync.js --dry-run --public-markers --quiz-data <dir> --page-data <file>
+//                                   public export: data-ti-* markers, quiz and page data (README "Public export flags")
 //
 // Local images (![alt](images/x.png)) and linked files ([text](files/module-1/x.zip)) are uploaded to the course's Files first.
 // "Test jezelf" blocks become Canvas New Quizzes; the page links to them.
@@ -24,7 +26,7 @@ const { createRenderer, slugify } = require('./lib/render');
 const { renderToc } = require('./lib/toc');
 const { Canvas } = require('./lib/canvas');
 const { createImages } = require('./lib/images');
-const { parseQuiz, buildPayload } = require('./lib/quiz');
+const { parseQuiz, buildPayload, publicQuiz } = require('./lib/quiz');
 const { syncQuizzes, quizOptions } = require('./lib/quizsync');
 const { loadConfig } = require('./lib/config');
 const log = require('./lib/log');
@@ -40,6 +42,9 @@ const ONLY_ARG = optValue('--only');
 // --only accepts module-1.md as well as content/module-1.md.
 const ONLY = ONLY_ARG && !ONLY_ARG.startsWith('--') ? path.basename(ONLY_ARG) : ONLY_ARG;
 const ASSET_BASE_URL = optValue('--asset-base-url');
+const PUBLIC_MARKERS = args.includes('--public-markers');
+const QUIZ_DATA = optValue('--quiz-data');
+const PAGE_DATA = optValue('--page-data');
 
 log.configure({ json: JSON_OUT });
 loadDotEnv(path.join(ROOT, '.env'));
@@ -56,6 +61,12 @@ async function main() {
     throw log.toolError('--asset-base-url needs a URL', 'usage');
   }
   if (ASSET_BASE_URL && !DRY) throw log.toolError('--asset-base-url only works with --dry-run', 'usage');
+  for (const [flag, value] of [['--quiz-data', QUIZ_DATA], ['--page-data', PAGE_DATA]]) {
+    if (args.includes(flag) && (!value || value.startsWith('--'))) throw log.toolError(`${flag} needs a path`, 'usage');
+  }
+  for (const flag of ['--public-markers', '--quiz-data', '--page-data']) {
+    if (args.includes(flag) && !DRY) throw log.toolError(`${flag} only works with --dry-run`, 'usage');
+  }
 
   try {
     config = loadConfig(ROOT);
@@ -66,7 +77,7 @@ async function main() {
   map = fs.existsSync(MAP_FILE) ? JSON.parse(fs.readFileSync(MAP_FILE, 'utf8')) : {};
   coursePath = `${config.baseUrl.replace(/\/$/, '')}/courses/${config.courseId}`;
 
-  const renderer = createRenderer(config);
+  const renderer = createRenderer(config, { publicMarkers: PUBLIC_MARKERS });
   const contentDir = path.join(ROOT, config.contentDir || 'content');
 
   // 1. Parse every page (needed up front: every page's TOC lists all pages).
@@ -185,6 +196,41 @@ async function main() {
   }
   const sectionHref = (num) => sectionHrefs.get(num);
 
+  // --quiz-data / --page-data: the parsed quizzes and pages for the public export.
+  if (QUIZ_DATA) {
+    const sectionRefs = new Map();
+    for (const p of pages) for (const s of p.sections) {
+      const m = s.title.match(/^(\d+(?:\.\d+)+)/);
+      if (m && !sectionRefs.has(m[1])) sectionRefs.set(m[1], `${p.file}#${s.id}`);
+    }
+    const dir = path.resolve(ROOT, QUIZ_DATA);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const q of quizzes) {
+      if (q.problems.length) continue;
+      const data = { id: slugify(q.key), ...publicQuiz(q, { opts: quizOptions(config), sectionRef: (num) => sectionRefs.get(num) }) };
+      fs.writeFileSync(path.join(dir, `${data.id}.json`), JSON.stringify(data, null, 2) + '\n');
+    }
+  }
+  if (PAGE_DATA) {
+    const file = path.resolve(ROOT, PAGE_DATA);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const fm = (p, key) => (p.fm[key] === undefined ? null : p.fm[key]);
+    fs.writeFileSync(file, JSON.stringify(pages.map((p) => ({
+      file: p.file,
+      title: p.title,
+      published: p.fm.published === true,
+      home: p.fm.home === true,
+      module: fm(p, 'module'),
+      order: fm(p, 'order'),
+      moduleTitle: fm(p, 'moduleTitle'),
+      toc: fm(p, 'toc'),
+      tocMode: fm(p, 'tocMode'),
+      tocLabel: fm(p, 'tocLabel'),
+      sections: p.sections.map((s) => ({ id: s.id, title: s.title, variant: s.variant })),
+      quizzes: p.quizzes.map((q) => q.key),
+    })), null, 2) + '\n');
+  }
+
   // 5. Quizzes: create or update in Canvas (dry run: write the payloads to out/quizzes for inspection).
   const outQuizDir = path.join(outDir, 'quizzes');
   let quizStats = null;
@@ -220,10 +266,11 @@ async function main() {
       resolveImage: (src, kind) => images.resolve(src, kind, DRY),
       resolveFile: (href) => images.resolve(href, 'content', DRY, 'file'),
       resolveQuiz,
+      fileKey: (href) => images.keyOf(href),
     };
     const body = renderer.renderBody(p, env);
     let html = template
-      .replace('{{toc}}', () => renderToc(pages, p, config, renderer.px, pdfLink))
+      .replace('{{toc}}', () => renderToc(pages, p, config, renderer.px, pdfLink, { publicMarkers: PUBLIC_MARKERS }))
       .replace('{{content}}', () => body)
       .replace('{{title}}', () => p.title);
     if (css) html = juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false });
