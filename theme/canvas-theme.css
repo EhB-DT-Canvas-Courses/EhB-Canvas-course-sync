@@ -6,12 +6,15 @@
    the overview simply floats beside the content without sticking.
    ========================================================================== */
 
-/* Overview stays in view while scrolling */
+/* Overview stays in view while scrolling. When it is taller than the window it scrolls on its own,
+   so every link stays reachable. !important: the inlined style has overflow: hidden (for the
+   rounded corners), which would otherwise win and cut off the bottom of the overview, while the
+   current module is always open (Canvas strips the open attribute, see lib/toc.js). */
 .ti_page > .ti_overview {
   position: sticky;
   top: 16px;
   max-height: calc(100vh - 32px);
-  overflow-y: auto;
+  overflow-y: auto !important;
 }
 
 /* Canvas gives the page wrapper overflow-x: auto, which makes it its own scroll box: a sticky
