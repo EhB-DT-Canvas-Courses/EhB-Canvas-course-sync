@@ -10,6 +10,11 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
 const TOOL = path.resolve(__dirname, '..');
+// The example course the tests and golden snapshots expect: its content, review and config.
+// A course project replaces content/, review/ and the config with its own course, so the tests
+// never read those from the project itself, only from here.
+const FIXTURES = path.join(__dirname, 'fixtures');
+const FROM_FIXTURES = new Set(['content', 'review', 'course.config.json', 'pdf.config.json']);
 
 // What a course project contains (see README "Updating a course project"), minus secrets and state.
 const PROJECT_ENTRIES = [
@@ -18,17 +23,18 @@ const PROJECT_ENTRIES = [
 ];
 
 /**
- * Copy the tool into a fresh temp dir.
+ * Copy the tool into a fresh temp dir, with the example course from test/fixtures.
  * o.files: { 'content/x.md': 'text' | null } added, replaced or (null) removed after copying.
  * o.config: function (config) -> config, applied to course.config.json.
- * o.withContent: false starts from an empty content/ (default true: the example content).
+ * o.withContent: false starts from an empty content/ (default true: the example content in test/fixtures).
  * o.env: extra environment for every run.
  */
 function makeProject(o = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'course-sync-test-'));
   for (const entry of PROJECT_ENTRIES) {
     if (o.withContent === false && (entry === 'content' || entry === 'review')) continue;
-    fs.cpSync(path.join(TOOL, entry), path.join(dir, entry), { recursive: true });
+    const from = FROM_FIXTURES.has(entry) ? FIXTURES : TOOL;
+    fs.cpSync(path.join(from, entry), path.join(dir, entry), { recursive: true });
   }
   fs.mkdirSync(path.join(dir, 'content'), { recursive: true });
   fs.symlinkSync(path.join(TOOL, 'node_modules'), path.join(dir, 'node_modules'), 'dir');

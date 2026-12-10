@@ -11,7 +11,8 @@
 //
 // Never written: content/, review/, .env, canvas-map.json, out/, theme-upload/.
 // course.config.json and pdf.config.json only get keys they are missing; existing values stay.
-// Files that exist only in this project (an extra logo in assets/) are kept, never deleted.
+// Files that exist only in this project (an extra logo in assets/) are kept, never deleted,
+// except in test/: that folder belongs to the tool, so it becomes an exact copy of upstream.
 
 const fs = require('fs');
 const os = require('os');
@@ -25,8 +26,11 @@ const ROOT = __dirname;
 const MANAGED = [
   'sync.js', 'convert-pdf.js', 'build-theme.js', 'update.js', 'template.html',
   'package.json', 'package-lock.json', 'README.md', '.gitignore',
-  'lib', 'css', 'theme', 'assets',
+  'lib', 'css', 'theme', 'assets', 'test', 'scripts', '.github/workflows/test.yml',
 ];
+// Managed folders that hold only tool files: a file that is no longer upstream is removed, so the
+// tests and golden snapshots always match the tool version (a stale snapshot would fail the tests).
+const MIRRORED = ['test'];
 // Only missing keys are added.
 const MERGED = ['course.config.json', 'pdf.config.json'];
 // Never written, whatever happens.
@@ -49,10 +53,11 @@ const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', st
 const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 
 // Every write goes through here: only managed or merged paths, never a protected one.
+const under = (relPath, entry) => relPath === entry || relPath.startsWith(`${entry}/`);
 function assertWritable(relPath) {
   const top = relPath.split('/')[0];
   if (PROTECTED.includes(top)) throw new Error(`refusing to write protected path ${relPath}`);
-  if (!MANAGED.includes(top) && !MERGED.includes(relPath)) throw new Error(`refusing to write unmanaged path ${relPath}`);
+  if (!MANAGED.some((e) => under(relPath, e)) && !MERGED.includes(relPath)) throw new Error(`refusing to write unmanaged path ${relPath}`);
 }
 
 function walk(dir, base = dir, out = []) {
@@ -130,7 +135,7 @@ if (isRepo && !DRY && !FORCE) {
 }
 
 // ---- 3. compare ------------------------------------------------------------------
-const changes = { added: [], updated: [], same: 0, projectOnly: [] };
+const changes = { added: [], updated: [], same: 0, projectOnly: [], removed: [] };
 const plan = []; // [srcFile, destFile]
 for (const entry of MANAGED) {
   const s = path.join(SRC, entry);
@@ -145,7 +150,10 @@ for (const entry of MANAGED) {
   }
   if (fs.existsSync(d) && fs.statSync(d).isDirectory() && fs.statSync(s).isDirectory()) {
     const upstream = new Set(walk(s));
-    for (const f of walk(d)) if (!upstream.has(f)) changes.projectOnly.push(`${entry}/${f}`);
+    for (const f of walk(d)) {
+      if (upstream.has(f)) continue;
+      (MIRRORED.includes(entry) ? changes.removed : changes.projectOnly).push(`${entry}/${f}`);
+    }
   }
 }
 
@@ -167,6 +175,10 @@ for (const [sf, df] of plan) {
   fs.mkdirSync(path.dirname(df), { recursive: true });
   fs.copyFileSync(sf, df);
 }
+for (const f of changes.removed) {
+  assertWritable(f);
+  if (!DRY) fs.rmSync(path.join(ROOT, f));
+}
 for (const c of configs) {
   if (c.missing) continue;
   assertWritable(c.f);
@@ -179,6 +191,7 @@ const list = (title, items) => { if (items.length) console.log(`\n${title}\n${it
 console.log(`\n${DRY ? 'Dry run: would update' : 'Updated'} from ${from}${version ? ` @ ${version}` : ''}`);
 list(DRY ? 'Would be added:' : 'Added:', changes.added);
 list(DRY ? 'Would be replaced:' : 'Replaced:', changes.updated);
+list(DRY ? 'Would be removed (no longer upstream):' : 'Removed (no longer upstream):', changes.removed);
 for (const c of configs) {
   if (c.missing) console.log(`\n! ${c.f} is missing: copy it from the upstream repository and fill it in for this course`);
   else list(`${c.f}: ${DRY ? 'would add' : 'added'} missing keys (your values are kept):`, c.added);
@@ -186,7 +199,7 @@ for (const c of configs) {
 list('Only in this project, kept:', changes.projectOnly);
 console.log(`\n${changes.same} file(s) already up to date. content/ and review/ were not touched.`);
 
-const touched = [...changes.added, ...changes.updated];
+const touched = [...changes.added, ...changes.updated, ...changes.removed];
 if (!touched.length && !configs.some((c) => !c.missing)) { console.log('Nothing to do.'); process.exit(0); }
 
 // package.json alone (scripts, updateSource) needs no install; dependencies or the lock file do.
@@ -208,7 +221,9 @@ if (touched.some((f) => /^(css|lib|template\.html|sync\.js)/.test(f)) || configs
   hints.push('Run "node sync.js --dry-run" and check out/: page HTML may have changed, so the next sync can republish every page.');
 }
 if (touched.some((f) => f.startsWith('theme/'))) hints.push('theme/ changed: run "npm run theme" and upload theme-upload/ again in the Theme Editor.');
+if (touched.includes('update.js')) hints.push('update.js itself changed: commit, then run "npm run update" once more, so its new version can apply its own rules.');
 if (touched.includes('README.md')) hints.push('README.md changed: see what is new there.');
+if (touched.some((f) => f.startsWith('test/') || f.startsWith('scripts/'))) hints.push('test/ or scripts/ changed: run "npm test" and "node scripts/check-content.js".');
 if (hints.length) console.log(`\nNext:\n${hints.map((h) => `  - ${h}`).join('\n')}`);
 if (isRepo && !DRY) {
   // Only the paths this script may write, so uncommitted course text is never part of the undo.

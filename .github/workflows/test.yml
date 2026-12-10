@@ -20,5 +20,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Golden snapshots, --json events, --only, --asset-base-url and the front page (fake Canvas).
+      # The course in content/: invalid quizzes, missing images or files, unknown links, blocking markers.
+      - run: node scripts/check-content.js
+      # The tool, on the example course in test/fixtures: golden snapshots, --json events, --only,
+      # --asset-base-url and the front page (fake Canvas).
       - run: npm test

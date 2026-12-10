@@ -1,0 +1,127 @@
+{
+  "baseUrl": "https://canvas.ehb.be",
+  "courseId": 43147,
+  "contentDir": "content",
+  "template": "template.html",
+  "cssFile": "css/style.css",
+  "inlineCss": true,
+  "classPrefix": "ti_",
+  "sectionHeading": "h2",
+  "headingMap": {
+    "h2": "h3",
+    "h3": "h5",
+    "h4": "h6"
+  },
+  "backToTopText": "↑",
+  "backToTopLabel": "Terug naar boven",
+  "variantLabels": { "easy": "Easy", "medium": "Medium", "hard": "Hard", "home": "@Home", "extra": "Extra", "case": "Case", "letop": "Let op" },
+  "figureLabel": "Figuur {n}.",
+  "calloutIcons": { "tip": "💡", "info": "ℹ️", "warning": "⚠️", "story": "📖" },
+  "topId": "ti_top",
+  "tocTitle": "Cursusoverzicht",
+  "takeawayPrefix": "Dit betekent voor jou:",
+  "inlineCodeClass": "mono",
+  "code": {
+    "highlight": true,
+    "theme": "github-dark-default",
+    "background": "#0d1117",
+    "aliases": {
+      "js": "javascript",
+      "ts": "typescript",
+      "sh": "bash",
+      "shell": "bash",
+      "zsh": "bash",
+      "ps": "powershell",
+      "ps1": "powershell",
+      "cs": "csharp",
+      "c#": "csharp",
+      "py": "python",
+      "yml": "yaml",
+      "md": "markdown"
+    },
+    "outputLangs": [
+      "console",
+      "output",
+      "text",
+      "txt"
+    ],
+    "outputLabel": "Output",
+    "labels": {
+      "javascript": "JavaScript",
+      "typescript": "TypeScript",
+      "php": "PHP",
+      "bash": "Terminal",
+      "powershell": "PowerShell",
+      "sql": "SQL",
+      "html": "HTML",
+      "css": "CSS",
+      "json": "JSON",
+      "java": "Java",
+      "python": "Python",
+      "csharp": "C#",
+      "yaml": "YAML",
+      "xml": "XML",
+      "dockerfile": "Dockerfile",
+      "markdown": "Markdown",
+      "blade": "Blade"
+    }
+  },
+  "callouts": [
+    "tip",
+    "info",
+    "warning",
+    "story"
+  ],
+  "externalLinksNewTab": true,
+  "files": {
+    "folder": "course-sync",
+    "usageRights": null,
+    "hidden": false
+  },
+  "quizzes": {
+    "enabled": true,
+    "headingPattern": "^Test jezelf\\b",
+    "assignmentGroup": "Test jezelf",
+    "omitFromFinalGrade": true,
+    "pointsPerQuestion": 1,
+    "shuffleChoices": true,
+    "multiAnswerScoring": "PartialScore",
+    "matchingScoring": "PartialDeep",
+    "instructions": "<p>Deze test telt niet mee voor je punten. Je kan hem zo vaak maken als je wil. Na het indienen zie je bij elke vraag of je antwoord juist is, met uitleg.</p>",
+    "metaText": "{n} vragen · telt niet mee · onbeperkt pogingen"
+  },
+  "blocks": {
+    "oefening": {
+      "logo": "assets/icons/oefening.svg",
+      "linkTarget": "_blank",
+      "stripParagraphs": true
+    },
+    "github": {
+      "logo": "assets/icons/code.svg",
+      "heading": "GitHub Repo",
+      "linkTarget": "_blank"
+    },
+    "jsfiddle": {
+      "logo": "assets/icons/fiddle.svg",
+      "heading": "JSFiddle",
+      "linkTarget": "_blank"
+    },
+    "quiz": {
+      "logo": "assets/icons/quiz.svg",
+      "linkText": "Start de quiz",
+      "linkTarget": "_blank"
+    }
+  },
+  "extraTocGroups": [
+    {
+      "title": "Voorbeeldexamen",
+      "links": [
+        {
+          "title": "Voorbeeldexamen",
+          "href": "https://canvas.ehb.be/courses/43147/pages/voorbeeldexamen"
+        }
+      ]
+    }
+  ],
+  "pdfLinkTitle": "Download deze cursus (PDF)"
+}

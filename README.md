@@ -31,10 +31,11 @@ npm run update                # update, then "npm ci" if the dependencies change
 
 | What | Treatment |
 |---|---|
-| `sync.js`, `convert-pdf.js`, `build-theme.js`, `update.js`, `template.html`, `package.json`, `package-lock.json`, `README.md`, `.gitignore`, `lib/`, `css/`, `theme/`, `assets/` | Replaced by the upstream version |
+| `sync.js`, `convert-pdf.js`, `build-theme.js`, `update.js`, `template.html`, `package.json`, `package-lock.json`, `README.md`, `.gitignore`, `lib/`, `css/`, `theme/`, `assets/`, `scripts/`, `.github/workflows/test.yml` | Replaced by the upstream version |
+| `test/` | Becomes an exact copy of upstream: files that are no longer upstream are removed, so the tests and golden snapshots always match the tool version |
 | `course.config.json`, `pdf.config.json` | Only **missing** keys are added (new options); every value you set stays as it is |
 | `content/`, `review/`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
-| Files only in the project (an extra logo in `assets/`) | Kept, never deleted |
+| Files only in the project (an extra logo in `assets/`, another workflow in `.github/workflows/`) | Kept, never deleted (except in `test/`) |
 
 - **Safe to undo.** In a git project the update stops when a tool file has uncommitted changes (`--force` overrides). Afterwards `git diff` shows exactly what changed; the script prints the `git restore` command that undoes it without touching course text.
 - **Options:** `--from <git url | folder>` for another source (a local checkout works too), `--ref <branch | tag>` for a specific version, `--no-install` to skip `npm ci`.
@@ -409,7 +410,11 @@ node sync.js --dry-run --json --public-markers --quiz-data .public/quizzes --pag
 
 ## Tests
 
-`npm test` runs the tests in `test/` (Node's built-in test runner, no extra dependencies). `test/golden/` holds the dry-run output of the example `content/` (HTML, quiz payloads and the human log); the tests fail when any of it changes. After a deliberate change to the rendered output, run `node scripts/update-golden.js` and review the diff before committing. Publishing is tested against a small fake Canvas (`test/fake-canvas.js`). Course projects do not receive `test/` or `scripts/` through `npm run update`.
+`npm test` runs the tests in `test/` (Node's built-in test runner, no extra dependencies). They test the tool, not the course: every test runs on the example course in `test/fixtures/` (its `content/`, `review/`, `course.config.json` and `pdf.config.json`), never on the project's own. A course project can therefore replace `content/` and its config without breaking the tests. `test/fixtures/` is a frozen copy: changing the example in `content/` of this repository does not change what the tests see.
+
+`test/golden/` holds the dry-run output of the example course (HTML, quiz payloads and the human log); the tests fail when any of it changes. After a deliberate change to the rendered output or to `test/fixtures/`, run `node scripts/update-golden.js` and review the diff before committing. Publishing is tested against a small fake Canvas (`test/fake-canvas.js`). Course projects receive `test/` and `scripts/` through `npm run update`, so their tests match their tool version.
+
+**Checking the course.** `node scripts/check-content.js` does a dry run of the project's own `content/` and fails on every warning that needs a fix before publishing: an invalid quiz, a missing image or download, an image without alt text, a link to an unknown page, a blocking marker. Markers and a front page on unpublished pages, and experimental quiz types, are allowed. `.github/workflows/test.yml` runs this check and `npm test` on every push to `main` and on every pull request.
 
 ## Running from GitHub Actions (optional)
 
