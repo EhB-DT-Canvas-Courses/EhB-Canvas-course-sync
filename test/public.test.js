@@ -40,8 +40,8 @@ test('markers sit on quizzes, the overview, page links and downloads', (t) => {
   assert.strictEqual(project.run(FLAGS).status, 0);
 
   const m1 = project.read('out/module-1.html');
-  assert.match(m1, /<div class="ti_overview" id="ti_overview" data-ti-overview[ >]/);
-  const quizBlocks = m1.match(/<div class="ti_block ti_block_quiz"[^>]*>/g);
+  assert.match(m1, /<div class="cs_overview" id="cs_overview" data-ti-overview[ >]/);
+  const quizBlocks = m1.match(/<div class="cs_block cs_block_quiz"[^>]*>/g);
   assert.strictEqual(quizBlocks.length, 3);
   for (const block of quizBlocks) assert.match(block, /data-ti-quiz="module-1\.md#[a-z0-9-]+"/);
   assert.match(m1, /<a href="[^"]+" data-ti-page-link="module-1-oefeningen\.md"[ >]/);
@@ -52,7 +52,7 @@ test('markers sit on quizzes, the overview, page links and downloads', (t) => {
 
   // Every link to another page carries the marker (the overview's own links excepted).
   for (const file of project.list('out').filter((f) => f.endsWith('.html'))) {
-    const body = project.read(`out/${file}`).split('class="ti_content"')[1];
+    const body = project.read(`out/${file}`).split('class="cs_content"')[1];
     for (const a of body.match(/<a [^>]*href="https:\/\/canvas\.ehb\.be\/courses\/[^"]*\/pages\/[^"]*"[^>]*>/g) || []) {
       assert.match(a, /data-ti-page-link=/, `${file}: ${a}`);
     }

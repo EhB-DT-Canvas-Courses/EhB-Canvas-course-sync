@@ -220,7 +220,7 @@ const hints = [];
 if (touched.some((f) => /^(css|lib|template\.html|sync\.js)/.test(f)) || configs.length) {
   hints.push('Run "node sync.js --dry-run" and check out/: page HTML may have changed, so the next sync can republish every page.');
 }
-if (touched.some((f) => f.startsWith('theme/'))) hints.push('theme/ changed: run "npm run theme" and upload theme-upload/ again in the Theme Editor.');
+if (touched.some((f) => f.startsWith('theme/'))) hints.push('theme/ changed: run "npm run theme" and upload theme-upload/ again in the Theme Editor. (Does your programme use TI Cursusstudio? Download the theme there instead.)');
 if (touched.includes('update.js')) hints.push('update.js itself changed: commit, then run "npm run update" once more, so its new version can apply its own rules.');
 if (touched.includes('README.md')) hints.push('README.md changed: see what is new there.');
 if (touched.some((f) => f.startsWith('test/') || f.startsWith('scripts/'))) hints.push('test/ or scripts/ changed: run "npm test" and "node scripts/check-content.js".');
