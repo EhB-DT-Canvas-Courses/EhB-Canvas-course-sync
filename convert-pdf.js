@@ -22,6 +22,8 @@ const { createRenderer, slugify, esc } = require('./lib/render');
 const { parseQuiz } = require('./lib/quiz');
 const { renderQuizText } = require('./lib/pdfquiz');
 const { loadConfig } = require('./lib/config');
+const { classPrefix, fillPrefix } = require('./lib/prefix');
+const { pdfColours } = require('./lib/palette');
 const log = require('./lib/log');
 
 const ROOT = __dirname;
@@ -84,7 +86,7 @@ async function generatePdf(o = {}) {
   };
   const fill = (t) => String(t).replace(/\{(title|subtitle|author|organisation|date|edition)\}/g, (m, k) => cfg[k] || '')
     .replace(/\s*[·|–-]\s*$/, '').replace(/^\s*[·|–-]\s*/, '').trim();
-  const prefix = config.classPrefix ?? 'ti_';
+  const prefix = classPrefix(config);
   const contentDir = path.join(ROOT, config.contentDir || 'content');
   // No "Terug naar boven" links on paper.
   const renderer = createRenderer({ ...config, backToTopText: '' });
@@ -162,7 +164,7 @@ async function generatePdf(o = {}) {
   }
 
   // 5. Assemble the document.
-  const css = ['css/style.css', 'css/pdf.css'].map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
+  const css = ['css/style.css', 'css/pdf.css'].map((f) => fillPrefix(fs.readFileSync(path.join(ROOT, f), 'utf8'), prefix)).join('\n');
   if (!cfg.date || cfg.date === 'auto') cfg.date = capitalize(new Date().toLocaleDateString('nl-BE', { month: 'long', year: 'numeric' }));
   const date = cfg.date;
   const cls = (c) => `class="${px(c)}"`;
@@ -200,7 +202,7 @@ ${!cfg.runningHeader ? '' : groups.map((g, i) => `@page g${i} { @top-left { cont
 
   const build = (numbers) => `<!doctype html>
 <html lang="nl"><head><meta charset="utf-8"><title>${esc(cfg.title)}</title>
-<style>${applyPalette(`${css}\n${pageRules}`, cfg)}</style></head>
+<style>${pdfColours(`${css}\n${pageRules}`, cfg)}</style></head>
 <body class="${px('pdf')}">
 ${cover}
 ${tocHtml(numbers)}
@@ -305,33 +307,3 @@ async function pageCount(buf) {
 
 function num(v) { return v === undefined || v === null || v === '' ? Infinity : Number(v); }
 function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-
-// ---- PDF colours -------------------------------------------------------------------------------
-// style.css (shared with the Canvas pages) is written in the teal template colours. For the PDF every
-// teal is replaced by a shade of cfg.accent (default: the red of the logo), so style.css stays untouched.
-// Single colours can be overridden in pdf.config.json: "palette": { "#e8820c": "#ff0000" }.
-const TEAL = {
-  '#25b4b1': ['accent'], '#167572': ['accent'],
-  '#0f6e6b': ['black', 0.18], '#0d5c5a': ['black', 0.38], '#073332': ['black', 0.65], '#0d2b2a': ['black', 0.8],
-  '#36d6d2': ['white', 0.45], '#7fb3b1': ['white', 0.55], '#c8e6e5': ['white', 0.75], '#d4f0ef': ['white', 0.82],
-  '#d7ecec': ['white', 0.85], '#e3f1f1': ['white', 0.88], '#eaf7f7': ['white', 0.91], '#f3fafa': ['white', 0.95],
-  // other template colours: info callout (blue), warning callout and "let op" banner (amber)
-  '#3b7dd8': ['black', 0.5], '#eef4fc': ['white', 0.93],
-  '#c9831a': ['fixed', '#d4560b'], '#fdf4e6': ['fixed', '#fff0e6'], '#b25d0e': ['fixed', '#b8460b'],
-};
-
-function applyPalette(css, cfg) {
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const toHex = (rgb) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
-  const mix = (rgb, to, t) => rgb.map((v, i) => v + (to - v) * t);
-  const accent = hex(String(cfg.accent).toLowerCase());
-  const map = {};
-  for (const [from, [kind, arg]] of Object.entries(TEAL)) {
-    map[from] = kind === 'accent' ? toHex(accent)
-      : kind === 'black' ? toHex(mix(accent, 0, arg))
-      : kind === 'white' ? toHex(mix(accent, 255, arg))
-      : arg;
-  }
-  Object.assign(map, Object.fromEntries(Object.entries(cfg.palette || {}).map(([k, v]) => [k.toLowerCase(), v])));
-  return css.replace(/#[0-9a-fA-F]{6}(?![0-9a-fA-F])/g, (m) => map[m.toLowerCase()] || m);
-}

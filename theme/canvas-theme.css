@@ -1,7 +1,8 @@
 /* ==========================================================================
-   ti_ course template — SUB-ACCOUNT THEME CSS (Theme Editor > Upload > CSS file)
-   Only what inline styles cannot do. Every selector starts with a ti_ class or is limited
-   to template pages with :has(.ti_page), so courses that do not use the template are not affected.
+   Course template — SUB-ACCOUNT THEME CSS (Theme Editor > Upload > CSS file)
+   One file for the whole school: no colours of its own, so it fits every programme.
+   Only what inline styles cannot do. Every selector starts with a template class or is limited
+   to template pages with :has(.px_page), so courses that do not use the template are not affected.
    If this file is missing (mobile app, other sub-account), pages still render:
    the overview simply floats beside the content without sticking.
    ========================================================================== */
@@ -10,7 +11,7 @@
    so every link stays reachable. !important: the inlined style has overflow: hidden (for the
    rounded corners), which would otherwise win and cut off the bottom of the overview, while the
    current module is always open (Canvas strips the open attribute, see lib/toc.js). */
-.ti_page > .ti_overview {
+.px_page > .px_overview {
   position: sticky;
   top: 16px;
   max-height: calc(100vh - 32px);
@@ -20,56 +21,58 @@
 /* Canvas gives the page wrapper overflow-x: auto, which makes it its own scroll box: a sticky
    element then sticks inside that box, which never scrolls, so the overview scrolled away with
    the page. clip still cuts off anything too wide but is not a scroll box. Template pages only. */
-.user_content:has(.ti_page) { overflow: clip !important; }
+.user_content:has(.px_page) { overflow: clip !important; }
 
 /* Smooth jumps to sections, only on template pages, only if the user allows motion */
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.ti_page) { scroll-behavior: smooth; }
+  html:has(.px_page) { scroll-behavior: smooth; }
 }
 
 /* Leave breathing room above a section when jumping to its anchor */
-.ti_section { scroll-margin-top: 16px; }
+.px_section { scroll-margin-top: 16px; }
 
 /* Hover / keyboard focus (pseudo-classes cannot be inlined) */
-.ti_overview_link:hover,
-.ti_overview_link:focus-visible { text-decoration: underline; background-color: #e3f1f1; }
-summary.ti_overview_summary:hover { color: #0d5c5a; }
-.ti_overview_pdf:hover,
-.ti_overview_pdf:focus-visible { text-decoration: underline; background-color: #e3f1f1; }
-.ti_section a:hover,
-.ti_block_link:hover { text-decoration-thickness: 2px; }
-.ti_page a:focus-visible,
-.ti_page summary:focus-visible { outline: 2px solid #0d5c5a; outline-offset: 2px; }
-.ti_block_oefening .ti_block_link:hover { text-decoration: underline; }
-.ti_block_quiz .ti_block_link:hover,
-.ti_block_quiz .ti_block_link:focus-visible { background-color: #0d5c5a !important; }
+.px_overview_link:hover,
+.px_overview_link:focus-visible { text-decoration: underline; background-color: rgba(0, 0, 0, 0.06); }
+summary.px_overview_summary:hover { background-color: rgba(0, 0, 0, 0.06); }
+.px_overview_pdf:hover,
+.px_overview_pdf:focus-visible { text-decoration: underline; background-color: rgba(0, 0, 0, 0.06); }
+.px_section a:hover,
+.px_block_link:hover { text-decoration-thickness: 2px; }
+.px_page a:focus-visible,
+.px_page summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.px_block_oefening .px_block_link:hover { text-decoration: underline; }
+.px_block_quiz .px_block_link:hover,
+.px_block_quiz .px_block_link:focus-visible { box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.2); }
+/* White text on a light bar: an outline in the text colour would not show */
+.px_block_quiz .px_block_link:focus-visible { outline-color: #2d3b45; }
 
 /* Long code lines scroll inside the block on small screens instead of wrapping awkwardly */
 @media (max-width: 600px) {
-  .ti_code, .ti_output { white-space: pre !important; overflow-x: auto; font-size: 13px !important; }
+  .px_code, .px_output { white-space: pre !important; overflow-x: auto; font-size: 13px !important; }
   /* Test jezelf: button below the title instead of beside it */
-  .ti_block_quiz .ti_block_row { display: block !important; }
-  .ti_block_quiz .ti_block_logo { display: block !important; float: left !important; }
-  .ti_block_quiz .ti_block_body { display: block !important; overflow: hidden; }
-  .ti_block_quiz .ti_block_action { display: block !important; width: auto !important; clear: both; text-align: left !important; padding: 10px 0 0 0 !important; }
+  .px_block_quiz .px_block_row { display: block !important; }
+  .px_block_quiz .px_block_logo { display: block !important; float: left !important; }
+  .px_block_quiz .px_block_body { display: block !important; overflow: hidden; }
+  .px_block_quiz .px_block_action { display: block !important; width: auto !important; clear: both; text-align: left !important; padding: 10px 0 0 0 !important; }
 }
 
 /* Narrow screens: overview above the content. !important beats the inlined float/width/margin. */
 @media (max-width: 1000px) {
-  .ti_page > .ti_overview {
+  .px_page > .px_overview {
     float: none !important;
     width: auto !important;
     position: static;
     max-height: none;
     margin-bottom: 24px;
   }
-  .ti_page > .ti_content { margin-left: 0 !important; }
+  .px_page > .px_content { margin-left: 0 !important; }
 }
 
 /* Print / Save as PDF: no overview, full-width content, keep sections together */
 @media print {
-  .ti_page > .ti_overview,
-  .ti_section .ti_top { display: none !important; }
-  .ti_page > .ti_content { margin-left: 0 !important; max-width: none !important; }
-  .ti_codeblock, .ti_table_wrap, .ti_callout { break-inside: avoid; }
+  .px_page > .px_overview,
+  .px_section .px_top { display: none !important; }
+  .px_page > .px_content { margin-left: 0 !important; max-width: none !important; }
+  .px_codeblock, .px_table_wrap, .px_callout { break-inside: avoid; }
 }

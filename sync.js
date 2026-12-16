@@ -22,13 +22,15 @@ const path = require('path');
 const crypto = require('crypto');
 const juiceModule = require('juice');
 const juice = juiceModule.default || juiceModule; // juice >= 12 ships an ESM-style default export
-const { createRenderer, slugify } = require('./lib/render');
+const { createRenderer, slugify, esc } = require('./lib/render');
 const { renderToc } = require('./lib/toc');
 const { Canvas } = require('./lib/canvas');
 const { createImages } = require('./lib/images');
 const { parseQuiz, buildPayload, publicQuiz } = require('./lib/quiz');
 const { syncQuizzes, quizOptions } = require('./lib/quizsync');
 const { loadConfig } = require('./lib/config');
+const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
+const { pageColours } = require('./lib/palette');
 const log = require('./lib/log');
 
 const ROOT = __dirname;
@@ -252,8 +254,9 @@ async function main() {
 
   // 6. Render every page with its own TOC.
   log.progress('render', renderOnly ? `Rendering ${ONLY}` : 'Rendering the pages');
-  const template = fs.readFileSync(path.join(ROOT, config.template || 'template.html'), 'utf8');
-  const css = config.inlineCss && config.cssFile ? fs.readFileSync(path.join(ROOT, config.cssFile), 'utf8') : null;
+  const source = (file) => fillPrefix(fs.readFileSync(path.join(ROOT, file), 'utf8'), classPrefix(config));
+  const template = source(config.template || 'template.html').replace('{{topId}}', () => esc(topId(config)));
+  const css = config.inlineCss && config.cssFile ? pageColours(source(config.cssFile), config.colors) : null;
   fs.mkdirSync(outDir, { recursive: true });
 
   let changed = 0;

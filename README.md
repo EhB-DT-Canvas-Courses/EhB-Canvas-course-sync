@@ -1,6 +1,6 @@
 # canvas-course-sync
 
-Markdown → Canvas pages, with a generated course overview (Cursusoverzicht) on every page, syntax-highlighted code and a `ti_`-prefixed template that doesn't touch colleagues' courses.
+Markdown → Canvas pages, with a generated course overview (Cursusoverzicht) on every page, syntax-highlighted code and a `cs_`-prefixed template that doesn't touch colleagues' courses.
 
 ```
 content/*.md ──► render (markdown-it) ──► highlight (Shiki) ──► + overview ──► template ──► juice (inline css/style.css) ──► Canvas API
@@ -16,7 +16,9 @@ node sync.js --dry-run        # writes ./out/*.html, no Canvas calls
 node sync.js                  # publish changed pages
 ```
 
-Run `npm run theme`, then upload `theme-upload/canvas-upload.css` (CSS file) and `theme-upload/canvas-mobile.css` (Mobile app CSS file) in the sub-account Theme Editor. `canvas-upload.css` = `theme/existing.css` (what was already on the sub-account: Prism theme + `.gdt` rules, unchanged) + `theme/canvas-theme.css`. Edit those two, never the generated file.
+Run `npm run theme`, then upload `theme-upload/canvas-upload.css` (CSS file) and `theme-upload/canvas-mobile.css` (Mobile app CSS file) in the sub-account Theme Editor. `canvas-upload.css` is `theme/canvas-theme.css` with the class prefix filled in. Rules your sub-account already has go in `theme/existing.css` (optional); they are put in front, unchanged. Edit those two, never the generated file.
+
+**Uploading replaces the sub-account's whole CSS file.** Does your programme use TI Cursusstudio? Then download both files there (Canvas-thema): they also hold the programme's own rules and, for Toegepaste Informatica, the rules for pages that still have the old prefix `ti_`.
 
 Commit `canvas-map.json` (page ids, slugs and content hashes; no secrets). Never commit `.env`.
 
@@ -101,19 +103,19 @@ home: true                      # make this page the course's front page (see be
 | Markdown | HTML |
 |---|---|
 | `# Title` | Not rendered; used as the Canvas page title |
-| `## 1.1 Wat is een variabele?` | `<div class="ti_section"><a id="1_1"></a><h3>… <a class="ti_top" aria-label="Terug naar boven">↑</a></h3>`: a light header (accent stripe, teal title) with a round back-to-top arrow on the right (`backToTopText`, `backToTopLabel`) |
+| `## 1.1 Wat is een variabele?` | `<div class="cs_section"><a id="1_1"></a><h3>… <a class="cs_top" aria-label="Terug naar boven">↑</a></h3>`: a light header (accent stripe, teal title) with a round back-to-top arrow on the right (`backToTopText`, `backToTopLabel`) |
 | `## Titel {#eigen-id}` | Same, with your own anchor id |
 | `## Oefening 3 {.hard}` | Variant header: `.easy`, `.medium`, `.hard`, `.home`, `.extra`, `.case`, `.letop` (prefixed automatically). Tinted header, thick stripe in its own colour and a text label (`variantLabels`: Easy, Medium, Hard, @Home, Extra, Case, Let op; shown in capitals except @Home), so the level is not shown by colour alone. A label missing from the config gets its default (`lib/config.js`); `""` hides it |
 | `### Subtitel` | `<h5>` (see `headingMap`) |
 | `---` | Dropped (sections are boxes) |
 | ` ```php ` (any language Shiki knows) | Highlighted code block with a language label |
 | ` ```output ` / ` ```console ` / ` ```text ` | Black-and-lime output block, no highlighting |
-| `` `ping` `` | `<span class="ti_mono">` |
-| `` `foreach`{.keyword} `` | `<span class="ti_keyword">` |
+| `` `ping` `` | `<span class="cs_mono">` |
+| `` `foreach`{.keyword} `` | `<span class="cs_keyword">` |
 | Paragraph starting with `Dit betekent voor jou:` | Takeaway box with bold label (`takeawayPrefix`) |
 | `::: tip` / `info` / `warning` / `story` | Callout box with an icon in the left margin (`calloutIcons`: 💡 ℹ️ ⚠️ 📖, hidden from screen readers). Start the text with your own label, e.g. `**Let op:**`; it gets the callout's colour. `story` is the narrative of a case, slate grey like the `{.case}` header. These four always work: `callouts` in the config can add more, not remove them, and a missing icon gets its default |
 | `::: oefening` / `github` / `jsfiddle` … `:::` | Link block with logo and heading (`blocks` in the config) |
-| Markdown table | `ti_table`, dark header row, zebra rows |
+| Markdown table | `cs_table`, dark header row, zebra rows |
 | `![Alt-tekst](images/router.png)` | Image, uploaded to the course's Files on publish |
 | `![Alt-tekst](images/router.png "Bijschrift")` | Same, centred with a caption under it, numbered per page: **Figuur 1.** Bijschrift (`figureLabel`, `""` turns numbering off) |
 | `![Alt-tekst](images/router.png){width=480}` | Same, displayed at most 480px wide |
@@ -121,7 +123,7 @@ home: true                      # make this page the course's front page (see be
 | `[tekst](./module-2.md#2_1)` | Rewritten to the real Canvas URL of that page |
 | Raw HTML | Passed through as-is (you write its classes yourself) |
 
-Classes you write as `{.name}` get the `ti_` prefix automatically. Section ids come from the leading number (`1.1` → `1_1`), otherwise a slug. Keep numbering stable: student bookmarks and cross-links depend on it.
+Classes you write as `{.name}` get the `cs_` prefix automatically. Section ids come from the leading number (`1.1` → `1_1`), otherwise a slug. Keep numbering stable: student bookmarks and cross-links depend on it.
 
 ## Images
 
@@ -206,7 +208,7 @@ Every type also takes `Feedback:` (always shown after the attempt), and optional
 - **Keeps quizzes stable.** One quiz per heading, tracked in `canvas-map.json` (`_quizzes`), keyed by file and heading. An unchanged quiz is skipped. A changed quiz keeps its id and link: settings are updated and the questions are replaced. A quiz deleted in Canvas is created again, and the page link is updated.
 - **Doesn't delete.** Removing a Test jezelf from the Markdown leaves the quiz in Canvas; the tool reports it so you can delete it there.
 
-In a dry run, `out/quizzes/*.json` holds the exact payload per quiz, and the quiz block links to `#ti_quiz_not_published` until the quiz exists.
+In a dry run, `out/quizzes/*.json` holds the exact payload per quiz, and the quiz block links to `#cs_quiz_not_published` until the quiz exists.
 
 ### Caveats
 
@@ -289,18 +291,44 @@ All PDF settings live in `pdf.config.json` (`--config other.json` uses another f
 | `pageSize` | `A4` | `A4`, `Letter`, ... |
 - The font is Lato if installed, then Inter, Segoe UI, Arial; the PDF embeds whatever the machine has.
 
+## Class prefix
+
+Every class and fixed id on a page starts with `classPrefix` from `course.config.json`: `cs_`, also when the config has none. `topId` (`cs_top`) is the anchor at the top of the page.
+
+- **A course with `"classPrefix": "ti_"` keeps exactly the pages it had.** That was the prefix until December 2026; `npm run update` doesn't change it. The theme in the sub-account must have the rules for the prefix your pages use.
+- **Switching a course to `cs_`:** change `classPrefix` to `cs_` and `topId` to `cs_top`. The next sync updates every page once. Make sure the theme with the `cs_` rules is in the sub-account first.
+- **A course that TI Cursusstudio pushes to** gets `cs_` in its config. If its tool files are older than that, run `npm run update` before publishing from the command line: the old stylesheet only knows `ti_`.
+- **A theme for both:** `node build-theme.js --prefix cs_ --prefix ti_`. Without options it uses the prefix in `course.config.json`.
+
+In `css/`, `theme/` and `template.html` the prefix is written as `px_`; `lib/prefix.js` fills in the real one.
+
 ## Styling: what lives where
 
 | | `css/style.css` → inlined | `theme/canvas-theme.css` → sub-account theme |
 |---|---|---|
-| Scope | Only the generated pages | Whole sub-account; every selector starts with a `ti_` class |
-| Contents | Colours, cards, typography (own font stack on `.ti_page`), code colours, overview look, float/table layout | Sticky overview, narrow-screen stacking (overview, quiz bar), hover/focus, smooth scroll, print |
+| Scope | Only the generated pages | Whole sub-account; every selector starts with a `cs_` class |
+| Contents | Colours, cards, typography (own font stack on `.cs_page`), code colours, overview look, float/table layout | Sticky overview, narrow-screen stacking (overview, quiz bar), hover/focus, smooth scroll, print |
 | Works in mobile app / course copies / Commons | Yes | Desktop file: no. `canvas-mobile.css` covers the app (stacked layout) |
 | Change takes effect | After `node sync.js --force` | Immediately |
 
-Rule of thumb: anything a page needs to be readable goes inline. Only pseudo-classes, media queries, `position: sticky` and `:has()` go in the theme. The sticky overview also needs `.user_content:has(.ti_page) { overflow: clip }` in the theme: Canvas gives its page wrapper `overflow-x: auto`, which turns it into a scroll box of its own, and a sticky element inside it then never sticks to the window. Its `max-height` and `overflow-y: auto !important` let a long overview scroll on its own: without `!important` the inlined `overflow: hidden` wins and the bottom of the overview (other modules, the PDF link) is cut off.
+Rule of thumb: anything a page needs to be readable goes inline. Only pseudo-classes, media queries, `position: sticky` and `:has()` go in the theme. The sticky overview also needs `.user_content:has(.cs_page) { overflow: clip }` in the theme: Canvas gives its page wrapper `overflow-x: auto`, which turns it into a scroll box of its own, and a sticky element inside it then never sticks to the window. Its `max-height` and `overflow-y: auto !important` let a long overview scroll on its own: without `!important` the inlined `overflow: hidden` wins and the bottom of the overview (other modules, the PDF link) is cut off.
 
-Canvas' sanitizer may drop some inline properties. Publish one page to a sandbox course and compare it with the dry-run output. Anything stripped can move to the theme file, scoped to its `ti_` class. Known: `box-sizing` is stripped, so never combine a `width` with padding or a border on the same element. Put margin, border and padding on a plain block and give the element inside `width: 100%` (the quiz bar's `ti_block_row`, the table's `ti_table_wrap`).
+Canvas' sanitizer may drop some inline properties. Publish one page to a sandbox course and compare it with the dry-run output. Anything stripped can move to the theme file, scoped to its `cs_` class. Known: `box-sizing` is stripped, so never combine a `width` with padding or a border on the same element. Put margin, border and padding on a plain block and give the element inside `width: 100%` (the quiz bar's `cs_block_row`, the table's `cs_table_wrap`).
+
+### A programme's own colours
+
+`colors` in `course.config.json` replaces the teal on the Canvas pages. Without it the pages keep the palette below.
+
+```json
+"colors": { "main": "#8a1c5b", "accent": "#e0559f" }
+```
+
+| Key | Use |
+|---|---|
+| `main` | Bars and buttons, with white text on them, so choose a colour with a contrast of at least 4.5:1 with white. Titles, links and tints are shades of it, which then are readable too (`test/palette.test.js`) |
+| `accent` | Lines only. Default: `main` |
+
+Callouts, exercise levels and code keep their colours, because those have a meaning. The PDF has its own `accent` in `pdf.config.json`. The shades are in `lib/palette.js`; a new teal in `css/style.css` needs an entry there. The theme files have no colours of their own, so one file fits every programme.
 
 ### Palette (WCAG contrast)
 
@@ -318,7 +346,7 @@ Variant labels (white text): Easy `#2e7d32` 5.1:1, Medium `#1d4f91` 8.1:1, Hard 
 
 Done at build time by Shiki (`code.theme`, default `github-dark-default`). Every token becomes `<span style="color:…">`, so no theme CSS or JavaScript is needed and it also works in the mobile app.
 
-- **Switch theme:** change `code.theme` to any Shiki theme name (for a light theme, also change `code.background` and the `.ti_codeblock` colours).
+- **Switch theme:** change `code.theme` to any Shiki theme name (for a light theme, also change `code.background` and the `.cs_codeblock` colours).
 - **Add a language label:** add an entry to `code.labels`.
 - **Add a language alias:** add it to `code.aliases`.
 
@@ -373,8 +401,8 @@ node sync.js --dry-run --json --public-markers --quiz-data .public/quizzes --pag
 
 | Attribute | On |
 |---|---|
-| `data-ti-quiz="<quiz key>"` | The `ti_block_quiz` element of a Test jezelf (`module-1.md#test-jezelf-1-1-algorithm`) |
-| `data-ti-overview` | The course overview (`#ti_overview`) |
+| `data-ti-quiz="<quiz key>"` | The `cs_block_quiz` element of a Test jezelf (`module-1.md#test-jezelf-1-1-algorithm`) |
+| `data-ti-overview` | The course overview (`#cs_overview`) |
 | `data-ti-page-link="<file>#<anchor>"` | Every link in a page body written as a link to another page (`[1.6](./module-1.md#1_6)` → `module-1.md#1_6`) |
 | `data-ti-file="<project path>"` | Every download link (`content/files/module-1/pingtabel.csv`) |
 

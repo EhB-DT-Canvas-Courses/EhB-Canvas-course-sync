@@ -5,7 +5,7 @@
   "template": "template.html",
   "cssFile": "css/style.css",
   "inlineCss": true,
-  "classPrefix": "ti_",
+  "classPrefix": "cs_",
   "sectionHeading": "h2",
   "headingMap": {
     "h2": "h3",
@@ -17,7 +17,7 @@
   "variantLabels": { "easy": "Easy", "medium": "Medium", "hard": "Hard", "home": "@Home", "extra": "Extra", "case": "Case", "letop": "Let op" },
   "figureLabel": "Figuur {n}.",
   "calloutIcons": { "tip": "💡", "info": "ℹ️", "warning": "⚠️", "story": "📖" },
-  "topId": "ti_top",
+  "topId": "cs_top",
   "tocTitle": "Cursusoverzicht",
   "takeawayPrefix": "Dit betekent voor jou:",
   "inlineCodeClass": "mono",

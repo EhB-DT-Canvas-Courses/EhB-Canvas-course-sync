@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ti_ course template — PDF ADD-ON (used only by convert-pdf.js, loaded after style.css)
+   Course template — PDF ADD-ON (used only by convert-pdf.js, loaded after style.css)
    style.css gives the sections, code blocks, callouts, tables and link blocks exactly the look
    of the Canvas pages. This file only adds print behaviour (page breaks, sizes) and the parts
    that exist only in the PDF: cover, table of contents, chapter heads and quiz questions.
@@ -13,7 +13,7 @@
 
 html, body { margin: 0; padding: 0; }
 
-body.ti_pdf {
+body.px_pdf {
   font-family: Lato, Inter, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   font-size: 10pt;
   line-height: 1.55;
@@ -21,7 +21,7 @@ body.ti_pdf {
 }
 
 /* ---- Cover: logo on white, title on the accent colour --------------------------- */
-.ti_pdf_cover {
+.px_pdf_cover {
   page: cover;
   width: 210mm;
   height: 296mm;
@@ -32,22 +32,22 @@ body.ti_pdf {
   background-color: #ffffff;
 }
 
-.ti_pdf_cover_top {
+.px_pdf_cover_top {
   flex: 0 0 42%;
   box-sizing: border-box;
   padding: 28mm 24mm 0 24mm;
 }
 
-.ti_pdf_cover_top img { display: block; width: 66mm; height: auto; }
+.px_pdf_cover_top img { display: block; width: 66mm; height: auto; }
 
-.ti_pdf_cover_org {
+.px_pdf_cover_org {
   margin-top: 8mm;
   font-size: 11pt;
   letter-spacing: 0.03em;
   color: #5a6a73;
 }
 
-.ti_pdf_cover_main {
+.px_pdf_cover_main {
   flex: 1;
   box-sizing: border-box;
   padding: 0 24mm;
@@ -58,17 +58,17 @@ body.ti_pdf {
   color: #ffffff;
 }
 
-.ti_pdf_cover_bar {
+.px_pdf_cover_bar {
   width: 38mm;
   height: 3mm;
   background-color: #ffffff;
   margin-bottom: 9mm;
 }
 
-.ti_pdf_cover_title { font-size: 40pt; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
-.ti_pdf_cover_subtitle { margin-top: 6mm; font-size: 16pt; font-weight: 400; color: #d4f0ef; line-height: 1.35; }
+.px_pdf_cover_title { font-size: 40pt; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
+.px_pdf_cover_subtitle { margin-top: 6mm; font-size: 16pt; font-weight: 400; color: #d4f0ef; line-height: 1.35; }
 
-.ti_pdf_cover_foot {
+.px_pdf_cover_foot {
   flex: none;
   box-sizing: border-box;
   display: flex;
@@ -80,9 +80,9 @@ body.ti_pdf {
 }
 
 /* ---- Table of contents ------------------------------------------------------ */
-.ti_pdf_toc { break-after: page; }
+.px_pdf_toc { break-after: page; }
 
-.ti_pdf_toc_title {
+.px_pdf_toc_title {
   background-color: #167572;
   color: #ffffff;
   font-size: 20pt;
@@ -92,14 +92,14 @@ body.ti_pdf {
   margin-bottom: 8px;
 }
 
-.ti_pdf_toc a {
+.px_pdf_toc a {
   display: flex;
   align-items: baseline;
   color: inherit;
   text-decoration: none;
 }
 
-.ti_pdf_toc_dots {
+.px_pdf_toc_dots {
   flex: 1;
   border-bottom: 1px dotted #7fb3b1;
   margin: 0 6px;
@@ -107,17 +107,17 @@ body.ti_pdf {
   transform: translateY(-2px);
 }
 
-.ti_pdf_toc_n {
+.px_pdf_toc_n {
   font-variant-numeric: tabular-nums;
   color: #0f6e6b;
   min-width: 18px;
   text-align: right;
 }
 
-.ti_pdf_toc_group { margin-top: 12px; }
+.px_pdf_toc_group { margin-top: 12px; }
 
 /* Module title: bold, no rule underneath; stays with its first subsection */
-.ti_pdf_toc .ti_pdf_toc_gtitle {
+.px_pdf_toc .px_pdf_toc_gtitle {
   font-size: 11.5pt;
   font-weight: 700;
   color: #0d5c5a;
@@ -125,23 +125,23 @@ body.ti_pdf {
   break-after: avoid;
 }
 
-.ti_pdf_toc .ti_pdf_toc_page {
+.px_pdf_toc .px_pdf_toc_page {
   margin-top: 4px;
   font-weight: 700;
   color: #167572;
 }
 
 /* Subsections: indented, smaller */
-.ti_pdf_toc .ti_pdf_toc_sec {
+.px_pdf_toc .px_pdf_toc_sec {
   padding: 1px 0 1px 18px;
   font-size: 9pt;
   color: #2d3b45;
 }
 
 /* ---- Chapter head ------------------------------------------------------------ */
-.ti_pdf_chapter { break-before: page; }
+.px_pdf_chapter { break-before: page; }
 
-.ti_pdf_chhead {
+.px_pdf_chhead {
   background-color: #167572;
   background-image: linear-gradient(110deg, #167572 0%, #0d5c5a 100%);
   color: #ffffff;
@@ -151,14 +151,14 @@ body.ti_pdf {
   margin: 0 0 22px 0;
 }
 
-.ti_pdf_kicker {
+.px_pdf_kicker {
   font-size: 8.5pt;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #d4f0ef;
 }
 
-.ti_pdf_chhead h1 {
+.px_pdf_chhead h1 {
   font-size: 20pt;
   line-height: 1.2;
   font-weight: 700;
@@ -166,14 +166,14 @@ body.ti_pdf {
 }
 
 /* ---- Content tweaks for print (style.css supplies the look) ------------------- */
-.ti_pdf_chapter .ti_section { margin-bottom: 20px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.ti_pdf_chapter .ti_section h3 { break-after: avoid; font-size: 13.5pt; }
-.ti_pdf_chapter .ti_section h3 .ti_top { display: none; }
-.ti_pdf_chapter .ti_section h5, .ti_pdf_chapter .ti_section h6 { break-after: avoid; }
-.ti_pdf_chapter .ti_section p, .ti_pdf_chapter .ti_section li { orphans: 3; widows: 3; }
+.px_pdf_chapter .px_section { margin-bottom: 20px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.px_pdf_chapter .px_section h3 { break-after: avoid; font-size: 13.5pt; }
+.px_pdf_chapter .px_section h3 .px_top { display: none; }
+.px_pdf_chapter .px_section h5, .px_pdf_chapter .px_section h6 { break-after: avoid; }
+.px_pdf_chapter .px_section p, .px_pdf_chapter .px_section li { orphans: 3; widows: 3; }
 
-.ti_pdf_chapter .ti_code,
-.ti_pdf_chapter .ti_output {
+.px_pdf_chapter .px_code,
+.px_pdf_chapter .px_output {
   font-size: 8.6pt;
   line-height: 1.5;
   padding: 10px 14px;
@@ -181,15 +181,15 @@ body.ti_pdf {
   overflow-wrap: anywhere;
 }
 
-.ti_pdf_chapter .ti_code_label { font-size: 8pt; padding: 4px 14px; }
+.px_pdf_chapter .px_code_label { font-size: 8pt; padding: 4px 14px; }
 
-.ti_codeblock, .ti_callout, .ti_table tr, .ti_block, .ti_img, .ti_pdf_q { break-inside: avoid; }
-.ti_codeblock.ti_pdf_long { break-inside: auto; }
+.px_codeblock, .px_callout, .px_table tr, .px_block, .px_img, .px_pdf_q { break-inside: avoid; }
+.px_codeblock.px_pdf_long { break-inside: auto; }
 
-.ti_block { margin-bottom: 22px; }
+.px_block { margin-bottom: 22px; }
 
 /* Print the address under external link blocks (GitHub, JSFiddle): a PDF can't be clicked on paper */
-.ti_block_link[href^="http"]::after {
+.px_block_link[href^="http"]::after {
   content: attr(href);
   display: block;
   font-size: 0.72em;
@@ -198,7 +198,7 @@ body.ti_pdf {
 }
 
 /* ---- Test jezelf: questions as text, no answers ------------------------------ */
-.ti_pdf_quiz {
+.px_pdf_quiz {
   margin: 6px 20px 20px 20px;
   border: 1px solid #25b4b1;
   border-radius: 6px;
@@ -206,7 +206,7 @@ body.ti_pdf {
   overflow: hidden;
 }
 
-.ti_pdf_quiz_head {
+.px_pdf_quiz_head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -218,12 +218,12 @@ body.ti_pdf {
   break-after: avoid;
 }
 
-.ti_pdf_quiz_count { font-weight: 400; font-size: 9pt; color: #d4f0ef; }
+.px_pdf_quiz_count { font-weight: 400; font-size: 9pt; color: #d4f0ef; }
 
-.ti_pdf_q { padding: 10px 16px 6px 16px; border-bottom: 1px solid #d7ecec; }
-.ti_pdf_q_head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; break-after: avoid; }
+.px_pdf_q { padding: 10px 16px 6px 16px; border-bottom: 1px solid #d7ecec; }
+.px_pdf_q_head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; break-after: avoid; }
 
-.ti_pdf_q_num {
+.px_pdf_q_num {
   display: inline-block;
   min-width: 18px;
   height: 18px;
@@ -237,15 +237,15 @@ body.ti_pdf {
   padding: 0 3px;
 }
 
-.ti_pdf_q_where { font-size: 8pt; color: #5a6a73; letter-spacing: 0.03em; }
-.ti_pdf_q_text { flex: 1; font-weight: 600; }
-.ti_pdf_hint { font-size: 8.5pt; font-style: italic; color: #5a6a73; margin: 0 0 4px 0; }
-.ti_pdf_q_body { margin-bottom: 4px; }
+.px_pdf_q_where { font-size: 8pt; color: #5a6a73; letter-spacing: 0.03em; }
+.px_pdf_q_text { flex: 1; font-weight: 600; }
+.px_pdf_hint { font-size: 8.5pt; font-style: italic; color: #5a6a73; margin: 0 0 4px 0; }
+.px_pdf_q_body { margin-bottom: 4px; }
 
-.ti_pdf_opt { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; }
-.ti_pdf_opt_label { font-weight: 700; color: #0d5c5a; min-width: 16px; }
+.px_pdf_opt { display: flex; align-items: baseline; gap: 7px; padding: 2px 0; }
+.px_pdf_opt_label { font-weight: 700; color: #0d5c5a; min-width: 16px; }
 
-.ti_pdf_box {
+.px_pdf_box {
   display: inline-block;
   flex: none;
   width: 10px;
@@ -255,13 +255,13 @@ body.ti_pdf {
   background-color: #ffffff;
   transform: translateY(1px);
 }
-.ti_pdf_box_round { border-radius: 50%; }
+.px_pdf_box_round { border-radius: 50%; }
 
-.ti_pdf_inline_opts { display: flex; gap: 28px; }
+.px_pdf_inline_opts { display: flex; gap: 28px; }
 
-.ti_pdf_cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
+.px_pdf_cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
 
-.ti_pdf_num {
+.px_pdf_num {
   display: inline-block;
   flex: none;
   min-width: 15px;
@@ -273,7 +273,7 @@ body.ti_pdf {
   font-size: 8.5pt;
 }
 
-.ti_pdf_write {
+.px_pdf_write {
   display: inline-block;
   flex: none;
   width: 18px;
@@ -284,7 +284,7 @@ body.ti_pdf {
   transform: translateY(4px);
 }
 
-.ti_pdf_line {
+.px_pdf_line {
   display: inline-block;
   min-width: 70px;
   width: 120px;
@@ -292,14 +292,14 @@ body.ti_pdf {
   margin-left: 4px;
 }
 
-.ti_pdf_blank {
+.px_pdf_blank {
   display: inline-block;
   width: 70px;
   border-bottom: 1px solid #5a6a73;
   margin: 0 3px;
 }
 
-.ti_pdf_choice {
+.px_pdf_choice {
   display: inline-block;
   border: 1px solid #25b4b1;
   border-radius: 4px;
@@ -309,8 +309,8 @@ body.ti_pdf {
   color: #0d5c5a;
 }
 
-.ti_pdf_bank { margin: 2px 0 6px 0; }
-.ti_pdf_bank span {
+.px_pdf_bank { margin: 2px 0 6px 0; }
+.px_pdf_bank span {
   display: inline-block;
   border: 1px solid #25b4b1;
   border-radius: 4px;
@@ -319,61 +319,61 @@ body.ti_pdf {
   margin: 2px 4px 2px 0;
 }
 
-.ti_pdf_answer { padding: 2px 0 4px 0; }
-.ti_pdf_answer .ti_pdf_line { width: 160px; }
+.px_pdf_answer { padding: 2px 0 4px 0; }
+.px_pdf_answer .px_pdf_line { width: 160px; }
 
-.ti_pdf_quiz_note { padding: 8px 16px 10px 16px; font-size: 8.5pt; font-style: italic; color: #5a6a73; }
+.px_pdf_quiz_note { padding: 8px 16px 10px 16px; font-size: 8.5pt; font-style: italic; color: #5a6a73; }
 
-.ti_pdf_q .ti_codeblock { margin: 4px 0 8px 0; }
+.px_pdf_q .px_codeblock { margin: 4px 0 8px 0; }
 
 /* ==========================================================================
    Print layout: wide body text, no frame around sections, square title banners.
    (Overrides style.css, which is built for the narrow, boxed Canvas look.)
    ========================================================================== */
-.ti_pdf_chapter .ti_section {
+.px_pdf_chapter .px_section {
   border: 0;
   border-radius: 0;
   box-shadow: none;
   padding: 0;
   margin: 0 0 18px 0;
 }
-.ti_pdf_chapter .ti_section.ti_intro { padding-top: 0; }
+.px_pdf_chapter .px_section.px_intro { padding-top: 0; }
 
 /* Light section header (as in Canvas): accent stripe + coloured title, no banner */
-.ti_pdf_chapter .ti_section h3 {
+.px_pdf_chapter .px_section h3 {
   margin: 0 0 12px 0;
   padding: 2px 0 2px 12px;
 }
 /* Variant headers keep their tint, square in print */
-.ti_pdf_chapter .ti_section h3.ti_easy, .ti_pdf_chapter .ti_section h3.ti_medium,
-.ti_pdf_chapter .ti_section h3.ti_hard, .ti_pdf_chapter .ti_section h3.ti_home,
-.ti_pdf_chapter .ti_section h3.ti_extra, .ti_pdf_chapter .ti_section h3.ti_case,
-.ti_pdf_chapter .ti_section h3.ti_letop {
+.px_pdf_chapter .px_section h3.px_easy, .px_pdf_chapter .px_section h3.px_medium,
+.px_pdf_chapter .px_section h3.px_hard, .px_pdf_chapter .px_section h3.px_home,
+.px_pdf_chapter .px_section h3.px_extra, .px_pdf_chapter .px_section h3.px_case,
+.px_pdf_chapter .px_section h3.px_letop {
   border-radius: 0;
   padding: 7px 12px;
 }
 
-.ti_pdf_chapter .ti_section h5,
-.ti_pdf_chapter .ti_section h6 { margin: 18px 0 6px 0; }
+.px_pdf_chapter .px_section h5,
+.px_pdf_chapter .px_section h6 { margin: 18px 0 6px 0; }
 
-.ti_pdf_chapter .ti_section p { padding: 0; }
-.ti_pdf_chapter .ti_section ul,
-.ti_pdf_chapter .ti_section ol { margin: 0 0 12px 0; }
+.px_pdf_chapter .px_section p { padding: 0; }
+.px_pdf_chapter .px_section ul,
+.px_pdf_chapter .px_section ol { margin: 0 0 12px 0; }
 
-.ti_pdf_chapter .ti_codeblock,
-.ti_pdf_chapter .ti_callout,
-.ti_pdf_chapter .ti_table_wrap { margin-left: 0; margin-right: 0; }
+.px_pdf_chapter .px_codeblock,
+.px_pdf_chapter .px_callout,
+.px_pdf_chapter .px_table_wrap { margin-left: 0; margin-right: 0; }
 
-.ti_pdf_chhead,
-.ti_pdf_toc_title,
-.ti_pdf_quiz,
-.ti_pdf_quiz_head { border-radius: 0; }
+.px_pdf_chhead,
+.px_pdf_toc_title,
+.px_pdf_quiz,
+.px_pdf_quiz_head { border-radius: 0; }
 
-.ti_pdf_chhead { padding: 14px 18px 16px 18px; margin-bottom: 18px; }
+.px_pdf_chhead { padding: 14px 18px 16px 18px; margin-bottom: 18px; }
 
-.ti_pdf_quiz { margin: 6px 0 18px 0; }
+.px_pdf_quiz { margin: 6px 0 18px 0; }
 
-.ti_pdf_cover_author {
+.px_pdf_cover_author {
   margin-top: 10mm;
   font-size: 13pt;
   font-weight: 600;
@@ -381,9 +381,9 @@ body.ti_pdf {
 }
 
 /* Same left-to-right gradient on the remaining banners (section headers are light, no gradient) */
-.ti_pdf_toc_title,
-.ti_pdf_quiz_head {
+.px_pdf_toc_title,
+.px_pdf_quiz_head {
   background-image: linear-gradient(110deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.38) 100%);
 }
 
-.ti_pdf_filenote { font-size: 8.5pt; color: #5a6a73; }
+.px_pdf_filenote { font-size: 8.5pt; color: #5a6a73; }
