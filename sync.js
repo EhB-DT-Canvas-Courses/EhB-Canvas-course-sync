@@ -12,6 +12,7 @@
 //   node sync.js --dry-run --asset-base-url <url>   images, downloads and logos point at <url>/<project path>
 //   node sync.js --dry-run --public-markers --quiz-data <dir> --page-data <file>
 //                                   public export: data-ti-* markers, quiz and page data (README "Public export flags")
+//   node sync.js --dry-run --inventory <file>       which pages, quizzes and files the Markdown uses (README "Inventory")
 //
 // Local images (![alt](images/x.png)) and linked files ([text](files/module-1/x.zip)) are uploaded to the course's Files first.
 // "Test jezelf" blocks become Canvas New Quizzes; the page links to them.
@@ -47,6 +48,7 @@ const ASSET_BASE_URL = optValue('--asset-base-url');
 const PUBLIC_MARKERS = args.includes('--public-markers');
 const QUIZ_DATA = optValue('--quiz-data');
 const PAGE_DATA = optValue('--page-data');
+const INVENTORY = optValue('--inventory');
 
 log.configure({ json: JSON_OUT });
 loadDotEnv(path.join(ROOT, '.env'));
@@ -63,10 +65,10 @@ async function main() {
     throw log.toolError('--asset-base-url needs a URL', 'usage');
   }
   if (ASSET_BASE_URL && !DRY) throw log.toolError('--asset-base-url only works with --dry-run', 'usage');
-  for (const [flag, value] of [['--quiz-data', QUIZ_DATA], ['--page-data', PAGE_DATA]]) {
+  for (const [flag, value] of [['--quiz-data', QUIZ_DATA], ['--page-data', PAGE_DATA], ['--inventory', INVENTORY]]) {
     if (args.includes(flag) && (!value || value.startsWith('--'))) throw log.toolError(`${flag} needs a path`, 'usage');
   }
-  for (const flag of ['--public-markers', '--quiz-data', '--page-data']) {
+  for (const flag of ['--public-markers', '--quiz-data', '--page-data', '--inventory']) {
     if (args.includes(flag) && !DRY) throw log.toolError(`${flag} only works with --dry-run`, 'usage');
   }
 
@@ -126,6 +128,14 @@ async function main() {
 
   // 3. Test jezelf blocks: parse and validate every question before anything is sent to Canvas.
   const quizzes = pages.flatMap((p) => p.quizzes.map((q) => parseQuiz({ ...q, file: p.file })));
+  // --inventory: what the course consists of, with the keys of canvas-map.json.
+  if (INVENTORY) {
+    const file = path.resolve(ROOT, INVENTORY);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({
+      pages: pages.map((p) => p.file), quizzes: quizzes.map((q) => q.key), files: images.referenced(),
+    }, null, 2) + '\n');
+  }
   const quizProblems = quizzes.flatMap((q) => q.problems);
   for (const q of quizzes) {
     for (const msg of q.problems) {
@@ -314,7 +324,7 @@ async function main() {
       ? `Dry run: ${pages.length} pages written to ./out (links use predicted slugs, images local paths; `
         + `${images.count()} image/file(s) found; ${quizzes.length} quiz(zes) with ${nQuestions} questions, payloads in out/quizzes).`
       : `Done: ${changed} page(s) updated, ${pages.length - changed} unchanged; ${uploaded} image(s) uploaded`
-        + (quizStats ? `; quizzes: ${quizStats.created} created, ${quizStats.updated} updated, ${quizStats.unchanged} unchanged` : '')
+        + (quizStats ? `; quizzes: ${quizStats.created} created, ${quizStats.adopted ? `${quizStats.adopted} adopted, ` : ''}${quizStats.updated} updated, ${quizStats.unchanged} unchanged` : '')
         + (pdfState ? `; PDF ${pdfState}` : '') + '.';
   log.result(DRY
     ? {
@@ -325,7 +335,7 @@ async function main() {
     : {
       dryRun: false, only: ONLY ? log.contentPath(ONLY) : null, pages: pages.length,
       pagesUpdated: changed, pagesUnchanged: pages.length - changed, filesUploaded: uploaded,
-      quizzes: quizStats || { created: 0, updated: 0, unchanged: 0 }, pdf: pdfState, frontPage,
+      quizzes: quizStats || { created: 0, adopted: 0, updated: 0, unchanged: 0 }, pdf: pdfState, frontPage,
     }, human);
 }
 

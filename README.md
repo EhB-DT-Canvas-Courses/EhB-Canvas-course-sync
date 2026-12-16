@@ -206,6 +206,7 @@ Every type also takes `Feedback:` (always shown after the attempt), and optional
 - **Links section references.** *zie 1.1* in feedback becomes a link to section 1.1 on its page (opens in a new tab). In the question itself it stays plain text, so students don't leave the attempt.
 - **Uses Test jezelf settings.** Unlimited attempts, latest attempt kept, results with feedback and correct answers shown after each attempt, not counted towards the final grade, in an assignment group *Test jezelf* (weight 0, created if missing). Published when the page is `published: true`.
 - **Keeps quizzes stable.** One quiz per heading, tracked in `canvas-map.json` (`_quizzes`), keyed by file and heading. An unchanged quiz is skipped. A changed quiz keeps its id and link: settings are updated and the questions are replaced. A quiz deleted in Canvas is created again, and the page link is updated.
+- **Takes over existing quizzes.** Without an entry in `canvas-map.json` (for example a project that lost it), a Test jezelf takes over the Canvas quiz with exactly the same title in the same assignment group: it keeps its id and link, and its questions are replaced by those in the Markdown. With several, the oldest is used and the tool says so. A quiz with that title in another group is left alone, because it may be graded. With `assignmentGroup: null` the title alone decides.
 - **Doesn't delete.** Removing a Test jezelf from the Markdown leaves the quiz in Canvas; the tool reports it so you can delete it there.
 
 In a dry run, `out/quizzes/*.json` holds the exact payload per quiz, and the quiz block links to `#cs_quiz_not_published` until the quiz exists.
@@ -373,17 +374,17 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 | `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`; `note` for informational lines |
 | `warning` | `file`, `line`, `code`, `message` | Everything the human log shows with `!` |
 | `page` | `file`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `renamed`, `updated`, `skipped` (HTML unchanged) |
-| `quiz` | `key`, `action`, `url` | Publish only. `action`: `created`, `updated`, `unchanged`, `recreated` |
+| `quiz` | `key`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `updated`, `unchanged`, `recreated` |
 | `file` | `path`, `action`, `url` | Publish only. Images, downloads, block logos and the PDF (`pdf/<name>`). `action`: `uploaded`, `unchanged` |
 | `orphan` | `kind` (`quiz` or `page`), `key` or `file`, `url` | Publish only. Exists in Canvas, no longer in the Markdown; never deleted |
 | `error` | `message`, `code`, `hint` (and `status` for a Canvas HTTP error) | The run failed; exit code 1 |
 | `result` | summary | Always the last line of a successful run |
 
-**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`.
+**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`.
 
 **Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes` (publish refused, see the warnings), `canvas-http`, `network`, `no-token`, `no-title`, `config`, `usage`, `unknown`.
 
-**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, updated, unchanged }, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
+**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
 
 ```bash
 node sync.js --dry-run --json | jq -c 'select(.type == "warning") | [.file, .line, .code]'
@@ -435,6 +436,10 @@ node sync.js --dry-run --json --public-markers --quiz-data .public/quizzes --pag
 - front matter: `published`, `home`, `module`, `order`, `moduleTitle`, `toc`, `tocMode`, `tocLabel`
 - `sections[{id, title, variant}]`: the anchors in the HTML and the `{.easy}`-style variant
 - `quizzes[key]`
+
+## Inventory
+
+`node sync.js --dry-run --inventory <file>` writes what the Markdown uses, with the same keys as `canvas-map.json`: `pages` (`module-1.md`), `quizzes` (`module-1.md#test-jezelf-1-1`) and `files` (`content/images/x.png`, block logos included, also when the file itself is missing). A program can compare it with Canvas to find what is left over there. The tool itself doesn't delete pages, quizzes or files.
 
 ## Tests
 
