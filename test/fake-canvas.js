@@ -1,6 +1,6 @@
 'use strict';
-// A tiny in-memory Canvas for tests: just the page endpoints sync.js uses
-// (list, create, update incl. front_page). Every request is recorded.
+// A tiny in-memory Canvas for tests: the page endpoints sync.js uses (list, create, update incl.
+// front_page) and New Quizzes with their assignment groups. Every request is recorded.
 
 const http = require('http');
 
@@ -9,9 +9,10 @@ function slug(title) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-async function startFakeCanvas({ courseId = 1, pages: initial = [] } = {}) {
+async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: initialQuizzes = [], groups = [] } = {}) {
   let nextId = 100;
   const pages = initial.map((p) => ({ page_id: nextId++, url: slug(p.title), published: false, front_page: false, ...p }));
+  const quizzes = initialQuizzes.map((q) => ({ items: [], published: true, ...q }));
   const requests = [];
   const base = `/api/v1/courses/${courseId}/pages`;
 
@@ -48,6 +49,37 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [] } = {}) {
         }
         return send(200, page);
       }
+      const course = `/api/v1/courses/${courseId}`;
+      if (url.pathname === `${course}/assignment_groups`) {
+        if (req.method === 'GET') return send(200, groups);
+        const group = { id: nextId++, name: body.name };
+        groups.push(group);
+        return send(200, group);
+      }
+      if (req.method === 'PUT' && url.pathname.startsWith(`${course}/assignments/`)) {
+        quizzes.find((q) => String(q.id) === url.pathname.split('/').pop()).published = body.assignment.published;
+        return send(200, {});
+      }
+      const quizBase = `/api/quiz/v1/courses/${courseId}/quizzes`;
+      if (url.pathname === quizBase) {
+        if (req.method === 'GET') { // two per page, so the tool has to follow the Link header
+          const page = Number(url.searchParams.get('page') || 1);
+          if (page * 2 < quizzes.length) res.setHeader('link', `<http://${req.headers.host}${quizBase}?page=${page + 1}>; rel="next"`);
+          return send(200, quizzes.slice((page - 1) * 2, page * 2).map(({ items, ...q }) => q));
+        }
+        const quiz = { id: String(nextId++), items: [], published: false, ...body.quiz };
+        quizzes.push(quiz);
+        return send(200, quiz);
+      }
+      const [, quizId, items, itemId] = url.pathname.match(new RegExp(`^${quizBase}/(\\d+)(/items(?:/(\\d+))?)?$`)) || [];
+      const quiz = quizzes.find((q) => String(q.id) === quizId);
+      if (quiz) {
+        if (!items && req.method === 'PATCH') Object.assign(quiz, body.quiz);
+        if (!items) return send(200, quiz);
+        if (req.method === 'POST') quiz.items.push({ id: nextId++, ...body.item });
+        if (req.method === 'DELETE') quiz.items = quiz.items.filter((i) => String(i.id) !== itemId);
+        return send(200, quiz.items);
+      }
       send(404, { errors: [{ message: `not implemented in fake: ${req.method} ${url.pathname}` }] });
     });
   });
@@ -58,6 +90,8 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [] } = {}) {
     baseUrl: `http://127.0.0.1:${port}`,
     courseId,
     pages,
+    quizzes,
+    groups,
     requests,
     frontPageRequests: () => requests.filter((r) => r.method === 'PUT' && r.body && r.body.wiki_page && r.body.wiki_page.front_page),
     reset() { requests.length = 0; },
