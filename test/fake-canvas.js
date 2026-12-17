@@ -14,6 +14,7 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
   const pages = initial.map((p) => ({ page_id: nextId++, url: slug(p.title), published: false, front_page: false, ...p }));
   const quizzes = initialQuizzes.map((q) => ({ items: [], published: true, ...q }));
   const requests = [];
+  const fake = { failUpdateOf: null }; // the address of a page that can't be updated
   const base = `/api/v1/courses/${courseId}/pages`;
 
   const server = http.createServer((req, res) => {
@@ -31,13 +32,17 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
       if (req.method === 'GET' && url.pathname === base) return send(200, pages);
       if (req.method === 'POST' && url.pathname === base) {
         const w = body.wiki_page;
-        const page = { page_id: nextId++, url: slug(w.title), title: w.title, body: w.body, published: !!w.published, front_page: false };
+        // Like Canvas: a second page with a title gets its own address.
+        let url = slug(w.title);
+        for (let n = 2; pages.some((p) => p.url === url); n++) url = `${slug(w.title)}-${n}`;
+        const page = { page_id: nextId++, url, title: w.title, body: w.body, published: !!w.published, front_page: false };
         pages.push(page);
         return send(200, page);
       }
       if (req.method === 'PUT' && url.pathname.startsWith(`${base}/`)) {
         const page = pages.find((p) => p.url === decodeURIComponent(url.pathname.slice(base.length + 1)));
         if (!page) return send(404, { errors: [{ message: 'page not found' }] });
+        if (page.url === fake.failUpdateOf) return send(500, { errors: [{ message: 'failed on purpose' }] });
         const w = body.wiki_page;
         if (w.title !== undefined && w.title !== page.title) { page.title = w.title; page.url = slug(w.title); }
         if (w.body !== undefined) page.body = w.body;
@@ -86,7 +91,7 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  return {
+  Object.assign(fake, {
     baseUrl: `http://127.0.0.1:${port}`,
     courseId,
     pages,
@@ -96,7 +101,8 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
     frontPageRequests: () => requests.filter((r) => r.method === 'PUT' && r.body && r.body.wiki_page && r.body.wiki_page.front_page),
     reset() { requests.length = 0; },
     close: () => new Promise((resolve) => server.close(resolve)),
-  };
+  });
+  return fake;
 }
 
 module.exports = { startFakeCanvas };

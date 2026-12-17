@@ -7,6 +7,8 @@
 //   node sync.js --force            republish every page, ignore hashes
 //   node sync.js --only module-1.md limit publishing to one file (TOC still uses all)
 //   node sync.js --with-pdf         also build the PDF of the published pages, upload it and link it at the bottom of the TOC
+//   node sync.js --with-glossary    also publish the terms in glossary.json as a page and link it at the bottom of the TOC
+//   node sync.js --without-glossary remove that link again (the page stays in Canvas)
 //   node sync.js --json             one JSON event per line on stdout instead of the human log (README "Machine-readable output")
 //   node sync.js --dry-run --only module-1.md       render and write only that page (fast preview)
 //   node sync.js --dry-run --asset-base-url <url>   images, downloads and logos point at <url>/<project path>
@@ -32,6 +34,7 @@ const { syncQuizzes, quizOptions } = require('./lib/quizsync');
 const { loadConfig } = require('./lib/config');
 const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
 const { pageColours } = require('./lib/palette');
+const { loadGlossary, hasGlossary, renderGlossary, GLOSSARY_FILE } = require('./lib/glossary');
 const log = require('./lib/log');
 
 const ROOT = __dirname;
@@ -39,6 +42,8 @@ const args = process.argv.slice(2);
 const DRY = args.includes('--dry-run');
 const FORCE = args.includes('--force');
 const WITH_PDF = args.includes('--with-pdf');
+const WITH_GLOSSARY = args.includes('--with-glossary');
+const WITHOUT_GLOSSARY = args.includes('--without-glossary');
 const JSON_OUT = args.includes('--json');
 const optValue = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 const ONLY_ARG = optValue('--only');
@@ -72,6 +77,10 @@ async function main() {
     if (args.includes(flag) && !DRY) throw log.toolError(`${flag} only works with --dry-run`, 'usage');
   }
 
+  if (WITH_GLOSSARY && WITHOUT_GLOSSARY) throw log.toolError('--with-glossary and --without-glossary exclude each other', 'usage');
+  // The link is in the overview of every page, so one page can't decide about it.
+  if ((WITH_GLOSSARY || WITHOUT_GLOSSARY) && ONLY) throw log.toolError('--with-glossary and --without-glossary work on the whole course, not with --only', 'usage');
+
   try {
     config = loadConfig(ROOT);
   } catch (err) {
@@ -82,6 +91,7 @@ async function main() {
   coursePath = `${config.baseUrl.replace(/\/$/, '')}/courses/${config.courseId}`;
 
   const renderer = createRenderer(config, { publicMarkers: PUBLIC_MARKERS });
+  const glossary = WITH_GLOSSARY ? loadGlossary(ROOT) : null; // first: without terms nothing is sent to Canvas
   const contentDir = path.join(ROOT, config.contentDir || 'content');
 
   // 1. Parse every page (needed up front: every page's TOC lists all pages).
@@ -172,16 +182,22 @@ async function main() {
         '  ! --with-pdf: no page has `published: true`, no PDF made');
     } else {
       log.progress('pdf', 'Building the PDF of the published pages');
-      pdf = await require('./convert-pdf').generatePdf({ publishedOnly: true });
+      pdf = await require('./convert-pdf').generatePdf({
+        publishedOnly: true,
+        // Also when this run leaves the glossary as it is, e.g. with --only.
+        glossary: WITH_GLOSSARY || (!WITHOUT_GLOSSARY && !!map._glossary?.linked && hasGlossary(ROOT)),
+      });
     }
   }
 
   const canvas = DRY ? null : new Canvas(config.baseUrl, process.env.CANVAS_TOKEN);
   let uploaded = 0;
   let pdfState = null;
+  let glossaryState = null;
   if (!DRY) {
     log.progress('pages', 'Matching pages in Canvas');
-    await ensurePages(canvas, pages);
+    const remote = await ensurePages(canvas, pages);
+    if (glossary) glossaryState = await ensureGlossary(canvas, glossary, remote);
     log.progress('files', 'Uploading images and files');
     uploaded = await images.upload(canvas, saveMap);
     if (pdf) pdfState = await uploadPdf(canvas, pdf);
@@ -193,6 +209,12 @@ async function main() {
     : map._pdf && map._pdf.id ? { href: `${coursePath}/files/${map._pdf.id}/download?download_frd=1`, title: pdfTitle }
     : null;
   if (!WITH_PDF && pdfLink) log.note('  note: the PDF link in the TOC points at the last uploaded PDF; run with --with-pdf to refresh it');
+
+  // The glossary's link works the same way, but each run can take it away (--without-glossary).
+  const glossaryLink = glossary ? { href: `${coursePath}/pages/${DRY ? slugify(glossary.title) : map._glossary.url}`, title: glossary.title }
+    : !WITHOUT_GLOSSARY && map._glossary?.linked ? { href: `${coursePath}/pages/${map._glossary.url}`, title: map._glossary.title }
+    : null;
+  const links = [glossaryLink, pdfLink].filter(Boolean);
 
   for (const p of pages) {
     const slug = map[p.file]?.url || slugify(p.title); // dry run: predicted slug
@@ -269,8 +291,25 @@ async function main() {
   const css = config.inlineCss && config.cssFile ? pageColours(source(config.cssFile), config.colors) : null;
   fs.mkdirSync(outDir, { recursive: true });
 
+  const layout = (current, title, body, overviewLinks) => {
+    const html = template
+      .replace('{{toc}}', () => renderToc(pages, current, config, renderer.px, overviewLinks, { publicMarkers: PUBLIC_MARKERS }))
+      .replace('{{content}}', () => body)
+      .replace('{{title}}', () => title);
+    return css ? juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false }) : html;
+  };
+
   let changed = 0;
   const written = [];
+  // The glossary first, so no page links to an empty one. Its own link goes to the top of the page.
+  if (glossary) {
+    const html = layout(null, glossary.title, renderGlossary(glossary, renderer.px),
+      links.map((l) => (l === glossaryLink ? { ...l, href: `#${topId(config)}` } : l)));
+    const outName = '_glossary.html'; // content files that start with _ are skipped, so this name is free
+    fs.writeFileSync(path.join(outDir, outName), html);
+    written.push(`out/${outName}`);
+    if (!DRY) glossaryState = await publishGlossary(canvas, html, glossaryState);
+  }
   for (const p of pages) {
     if (renderOnly && p.file !== ONLY) continue;
     const env = {
@@ -282,11 +321,7 @@ async function main() {
       fileKey: (href) => images.keyOf(href),
     };
     const body = renderer.renderBody(p, env);
-    let html = template
-      .replace('{{toc}}', () => renderToc(pages, p, config, renderer.px, pdfLink, { publicMarkers: PUBLIC_MARKERS }))
-      .replace('{{content}}', () => body)
-      .replace('{{title}}', () => p.title);
-    if (css) html = juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false });
+    const html = layout(p, p.title, body, links);
 
     const outName = p.file.replace(/\.md$/, '.html');
     fs.writeFileSync(path.join(outDir, outName), html);
@@ -315,6 +350,12 @@ async function main() {
   if (!DRY) {
     if (home && (!ONLY || ONLY === home.file)) frontPage = await setFrontPage(canvas, home);
     if (!ONLY) reportOrphanPages(pages);
+    // Only now: after a failure halfway some pages still link to it.
+    if (WITHOUT_GLOSSARY && map._glossary?.linked) {
+      map._glossary.linked = false;
+      saveMap();
+      glossaryState = 'unlinked';
+    }
   }
 
   const nQuestions = quizzes.reduce((n, q) => n + q.questions.length, 0);
@@ -325,7 +366,7 @@ async function main() {
         + `${images.count()} image/file(s) found; ${quizzes.length} quiz(zes) with ${nQuestions} questions, payloads in out/quizzes).`
       : `Done: ${changed} page(s) updated, ${pages.length - changed} unchanged; ${uploaded} image(s) uploaded`
         + (quizStats ? `; quizzes: ${quizStats.created} created, ${quizStats.adopted ? `${quizStats.adopted} adopted, ` : ''}${quizStats.updated} updated, ${quizStats.unchanged} unchanged` : '')
-        + (pdfState ? `; PDF ${pdfState}` : '') + '.';
+        + (glossaryState ? `; glossary ${glossaryState}` : '') + (pdfState ? `; PDF ${pdfState}` : '') + '.';
   log.result(DRY
     ? {
       dryRun: true, only: ONLY ? log.contentPath(ONLY) : null, pages: pages.length, written,
@@ -335,7 +376,7 @@ async function main() {
     : {
       dryRun: false, only: ONLY ? log.contentPath(ONLY) : null, pages: pages.length,
       pagesUpdated: changed, pagesUnchanged: pages.length - changed, filesUploaded: uploaded,
-      quizzes: quizStats || { created: 0, adopted: 0, updated: 0, unchanged: 0 }, pdf: pdfState, frontPage,
+      quizzes: quizStats || { created: 0, adopted: 0, updated: 0, unchanged: 0 }, glossary: glossaryState, pdf: pdfState, frontPage,
     }, human);
 }
 
@@ -383,6 +424,36 @@ function reportOrphanPages(pages) {
   }
 }
 
+// Make sure the glossary has a page of its own. An existing page with the same title is never taken over:
+// the tool didn't write it. Returns what happened so far: "created" or null.
+async function ensureGlossary(canvas, glossary, remote) {
+  const { title } = glossary;
+  const known = map._glossary && remote.find((r) => String(r.page_id) === String(map._glossary.page_id));
+  let page = known;
+  if (!page) {
+    // Hidden until it has its text (publishGlossary).
+    page = await canvas.createPage(config.courseId, { title, body: '<p>Wordt gegenereerd…</p>', published: false });
+  } else if (page.title !== title) {
+    page = await canvas.updatePage(config.courseId, page.url, { title });
+  }
+  map._glossary = { page_id: page.page_id, url: page.url, title, hash: known ? map._glossary.hash : null, linked: !!(known && map._glossary.linked) };
+  saveMap();
+  return known ? null : 'created';
+}
+
+async function publishGlossary(canvas, html, state) {
+  const entry = map._glossary;
+  const url = `${coursePath}/pages/${entry.url}`;
+  const hash = crypto.createHash('sha256').update(html).digest('hex');
+  const same = !FORCE && entry.hash === hash;
+  if (!same) await canvas.updatePage(config.courseId, entry.url, { body: html, published: true });
+  Object.assign(entry, { hash, linked: true });
+  saveMap();
+  const action = state || (same ? 'skipped' : 'updated');
+  log.page({ file: GLOSSARY_FILE, action, url }, same ? undefined : `  ${action.padEnd(7)}  ${GLOSSARY_FILE} -> ${entry.url}`);
+  return action === 'skipped' ? 'unchanged' : action;
+}
+
 // Upload the PDF (same name -> on_duplicate overwrite keeps the file id, so the TOC link stays valid).
 async function uploadPdf(canvas, pdf) {
   const prev = map._pdf;
@@ -408,7 +479,8 @@ async function uploadPdf(canvas, pdf) {
 async function ensurePages(canvas, pages) {
   const remote = await canvas.listPages(config.courseId);
   const byId = new Map(remote.map((r) => [String(r.page_id), r]));
-  const byTitle = new Map(remote.map((r) => [r.title, r]));
+  // The glossary's page is never a content page, also when one gets the same title.
+  const byTitle = new Map(remote.filter((r) => String(r.page_id) !== String(map._glossary?.page_id)).map((r) => [r.title, r]));
 
   for (const p of pages) {
     const entry = map[p.file];
@@ -433,6 +505,7 @@ async function ensurePages(canvas, pages) {
     map[p.file] = { ...(map[p.file] || {}), page_id: r.page_id, url: r.url };
   }
   saveMap();
+  return remote;
 }
 
 function saveMap() { fs.writeFileSync(MAP_FILE, JSON.stringify(map, null, 2) + '\n'); }
