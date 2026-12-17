@@ -36,7 +36,7 @@ npm run update                # update, then "npm ci" if the dependencies change
 | `sync.js`, `convert-pdf.js`, `build-theme.js`, `update.js`, `template.html`, `package.json`, `package-lock.json`, `README.md`, `.gitignore`, `lib/`, `css/`, `theme/`, `assets/`, `scripts/`, `.github/workflows/test.yml` | Replaced by the upstream version |
 | `test/` | Becomes an exact copy of upstream: files that are no longer upstream are removed, so the tests and golden snapshots always match the tool version |
 | `course.config.json`, `pdf.config.json` | Only **missing** keys are added (new options); every value you set stays as it is |
-| `content/`, `review/`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
+| `content/`, `review/`, `glossary.json`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
 | Files only in the project (an extra logo in `assets/`, another workflow in `.github/workflows/`) | Kept, never deleted (except in `test/`) |
 
 - **Safe to undo.** In a git project the update stops when a tool file has uncommitted changes (`--force` overrides). Afterwards `git diff` shows exactly what changed; the script prints the `git restore` command that undoes it without touching course text.
@@ -76,6 +76,8 @@ Only `.md` files directly in `content/` are read; files whose name starts with `
 | `node sync.js --json` | Same run, but stdout gets one JSON event per line instead of the human log (see "Machine-readable output"). Works with every other option, and with `convert-pdf.js`. |
 | `node sync.js --allow-missing-images` | Publish even if an image is missing or unsupported (it shows as broken). |
 | `node sync.js --with-pdf` | Also build the PDF of the **published** pages, upload it and link it at the bottom of every TOC (see "PDF in the course"). |
+| `node sync.js --with-glossary` | Also publish the terms in `glossary.json` as a page and link it at the bottom of every TOC (see "Glossary in the course"). |
+| `node sync.js --without-glossary` | Remove that link again. The page stays in Canvas. |
 | `npm run pdf` | Whole course as one PDF in `out/pdf/` (see "PDF of the whole course"). Never touches Canvas. |
 | `npm run update` | Update the tool files from the upstream repository; `content/` and `review/` are never touched (see "Updating a course project"). |
 
@@ -243,6 +245,7 @@ npm install && npx playwright install chromium     # once; Chromium does the pri
 npm run pdf                                          # = node convert-pdf.js -> out/pdf/<title>.pdf
 node convert-pdf.js --module 1                       # only module 1 (comma separated: 1,3)
 node convert-pdf.js --published-only                 # only pages with `published: true`
+node convert-pdf.js --with-glossary                  # the terms in glossary.json as the last chapter
 node convert-pdf.js --out ~/Desktop/cursus.pdf       # other output path
 ```
 
@@ -265,6 +268,8 @@ node convert-pdf.js --out ~/Desktop/cursus.pdf       # other output path
 The first run with `--with-pdf` republishes every page because the overview changed; later runs only republish pages whose content changed. The link stays on later runs without `--with-pdf` and points at the last uploaded PDF (the run says so). To remove the link, delete `"_pdf"` from `canvas-map.json` and run `node sync.js --force`. `--dry-run --with-pdf` builds `out/pdf/<title>.pdf` and links it from `out/*.html`.
 
 The PDF is built with `pdf.config.json` (title, author, date, ...), exactly like `npm run pdf`. The title also decides the file name.
+
+With `--with-glossary` the glossary is the last chapter of the PDF. A run that leaves the glossary as it is (neither `--with-glossary` nor `--without-glossary`) puts it in the PDF when its link is in the overview and `glossary.json` is there.
 
 ### pdf.config.json
 
@@ -291,6 +296,29 @@ All PDF settings live in `pdf.config.json` (`--config other.json` uses another f
 | `fileNote` | `bestand in Canvas: {name}` | Added after a link to a downloadable file; empty hides it |
 | `pageSize` | `A4` | `A4`, `Letter`, ... |
 - The font is Lato if installed, then Inter, Segoe UI, Arial; the PDF embeds whatever the machine has.
+
+## Glossary in the course (`sync.js --with-glossary`)
+
+`glossary.json`, next to `course.config.json`, holds the course's terms. TI Cursusstudio makes it for a publish; by hand works too.
+
+```json
+{
+  "title": "Termenlijst",
+  "terms": [
+    { "term": "loop", "article": "de", "plural": "loops", "dutch": "lus" },
+    { "term": "array", "article": "de", "plural": "arrays", "description": "geordende lijst van waarden", "note": null }
+  ]
+}
+```
+
+Only `term` is required. The values are shown as text, without Markdown or HTML. The table is in alphabetical order, and a column without any value is left out.
+
+- **`--with-glossary`** publishes the terms as one page and links it at the bottom of the course overview, above the PDF. The page has the overview too. An unchanged list isn't sent again, and a changed list updates only its own page.
+- **`--without-glossary`** removes the link. The page itself stays in Canvas; delete it there if it isn't needed.
+- **Without either** everything stays as it is, so a plain `node sync.js` keeps the link.
+- **Adding or removing the link updates every page once**, because the overview is on every page. That is also why neither option works with `--only`.
+- **Its own page only.** A page with the same title that the tool didn't make is never taken over: the glossary then gets a second page next to it. The page is remembered as `_glossary` in `canvas-map.json` (`linked` says whether the overview links to it).
+- `--dry-run --with-glossary` writes `out/_glossary.html`.
 
 ## Class prefix
 
@@ -373,7 +401,7 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 |---|---|---|
 | `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`; `note` for informational lines |
 | `warning` | `file`, `line`, `code`, `message` | Everything the human log shows with `!` |
-| `page` | `file`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `renamed`, `updated`, `skipped` (HTML unchanged) |
+| `page` | `file`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `renamed`, `updated`, `skipped` (HTML unchanged). The glossary's page has `glossary.json` as its `file` |
 | `quiz` | `key`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `updated`, `unchanged`, `recreated` |
 | `file` | `path`, `action`, `url` | Publish only. Images, downloads, block logos and the PDF (`pdf/<name>`). `action`: `uploaded`, `unchanged` |
 | `orphan` | `kind` (`quiz` or `page`), `key` or `file`, `url` | Publish only. Exists in Canvas, no longer in the Markdown; never deleted |
@@ -382,9 +410,9 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 
 **Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`.
 
-**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes` (publish refused, see the warnings), `canvas-http`, `network`, `no-token`, `no-title`, `config`, `usage`, `unknown`.
+**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes` (publish refused, see the warnings), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
 
-**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
+**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, glossary: "created" | "updated" | "unchanged" | "unlinked" | null, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
 
 ```bash
 node sync.js --dry-run --json | jq -c 'select(.type == "warning") | [.file, .line, .code]'

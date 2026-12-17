@@ -6,6 +6,7 @@
 //   node convert-pdf.js                      whole course -> out/pdf/<title>.pdf
 //   node convert-pdf.js --module 1           only module 1 (comma separated: 1,3)
 //   node convert-pdf.js --published-only     only pages with `published: true` (what `sync.js --with-pdf` uses)
+//   node convert-pdf.js --with-glossary      the terms in glossary.json as the last chapter
 //   node convert-pdf.js --out handout.pdf    other output path
 //   node convert-pdf.js --json               JSON events on stdout instead of the human log (README "Machine-readable output")
 //
@@ -24,6 +25,7 @@ const { renderQuizText } = require('./lib/pdfquiz');
 const { loadConfig } = require('./lib/config');
 const { classPrefix, fillPrefix } = require('./lib/prefix');
 const { pdfColours } = require('./lib/palette');
+const { loadGlossary, renderGlossary } = require('./lib/glossary');
 const log = require('./lib/log');
 
 const ROOT = __dirname;
@@ -35,13 +37,14 @@ if (require.main === module) {
   const flag = (name) => args.includes(name);
   const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
   if (flag('--help') || flag('-h')) {
-    console.log('node convert-pdf.js [--module 1,2] [--published-only] [--out file.pdf] [--config file.json] [--json]');
+    console.log('node convert-pdf.js [--module 1,2] [--published-only] [--with-glossary] [--out file.pdf] [--config file.json] [--json]');
     process.exit(0);
   }
   log.configure({ json: flag('--json') });
   generatePdf({
     publishedOnly: flag('--published-only'),
     modules: opt('--module') ? opt('--module').split(',').map((x) => x.trim()) : null,
+    glossary: flag('--with-glossary'),
     out: opt('--out'),
     config: opt('--config'),
   }).then((r) => {
@@ -55,7 +58,7 @@ if (require.main === module) {
   }).catch((err) => { log.error(err); process.exit(1); });
 }
 
-// o: { publishedOnly, modules: ['1','3'], out, config }.
+// o: { publishedOnly, modules: ['1','3'], glossary: true, out, config }.
 // Returns { pdfFile, name, hash, pageCount, parts, modules }; hash covers everything that ends up in the PDF
 // (HTML + image bytes), so callers can skip an upload when it did not change (the PDF itself holds a timestamp).
 async function generatePdf(o = {}) {
@@ -91,6 +94,7 @@ async function generatePdf(o = {}) {
   // No "Terug naar boven" links on paper.
   const renderer = createRenderer({ ...config, backToTopText: '' });
   const px = renderer.px;
+  const glossary = o.glossary ? loadGlossary(ROOT) : null;
 
   // 1. Parse every page (same rules as sync.js: files starting with _ are skipped).
   let pages = fs.readdirSync(contentDir).filter((f) => f.endsWith('.md') && !f.startsWith('_')).sort().map((file) => {
@@ -161,6 +165,13 @@ async function generatePdf(o = {}) {
         `<span class="${prefix}filelink">${text}</span>${cfg.fileNote ? ` <span class="${prefix}pdf_filenote">(${esc(cfg.fileNote.replace('{name}', path.basename(decodeURI(href))))})</span>` : ''}`)
       .replace(codeblockRe, (m) => ((m.match(/\n/g) || []).length > 30
         ? m.replace(`class="${prefix}codeblock"`, `class="${prefix}codeblock ${prefix}pdf_long"`) : m));
+  }
+
+  const modules = groups.length;
+  if (glossary) {
+    // Content files that start with _ are skipped, so no page has this slug.
+    const page = { slug: '_glossary', title: glossary.title, fm: {}, sections: [], html: renderGlossary(glossary, px) };
+    groups.push({ key: page.slug, label: page.title, pages: [page] });
   }
 
   // 5. Assemble the document.
@@ -247,11 +258,11 @@ ${chapters}
     fs.writeFileSync(pdfFile, pdf);
     const total = (await pageCount(pdf));
     const nq = [...quizzes.values()].reduce((a, q) => a + q.questions.length, 0);
-    log.note(`PDF: ${total} pages, ${groups.length} module(s), ${pages.length} part(s), ${quizzes.size} quiz(zes) with ${nq} questions (no answers) -> ${path.relative(process.cwd(), pdfFile)}`,
+    log.note(`PDF: ${total} pages, ${modules} module(s), ${pages.length} part(s),${glossary ? ` ${glossary.terms.length} term(s),` : ''} ${quizzes.size} quiz(zes) with ${nq} questions (no answers) -> ${path.relative(process.cwd(), pdfFile)}`,
       { step: 'pdf' });
     const h = crypto.createHash('sha256').update(build(numbers));
     for (const f of [...assets].sort()) h.update(f).update(fs.readFileSync(f));
-    return { pdfFile, name: path.basename(pdfFile), hash: h.digest('hex'), pageCount: total, parts: pages.length, modules: groups.length };
+    return { pdfFile, name: path.basename(pdfFile), hash: h.digest('hex'), pageCount: total, parts: pages.length, modules };
   } finally {
     await browser.close();
   }
