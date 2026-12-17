@@ -127,6 +127,7 @@ home: true                      # make this page the course's front page (see be
 | `![Alt-tekst](images/router.png){width=480}` | Same, displayed at most 480px wide |
 | `### Test jezelf 1.1 – Titel` + ` ```text ` blocks in the quiz format | A Canvas New Quiz, and a "Start de quiz" block in its place (see Test jezelf) |
 | `[tekst](./module-2.md#2_1)` | Rewritten to the real Canvas URL of that page |
+| `[tekst](../assignments/opdracht-1.md)`, `[tekst](../exams/januari.md)` | Rewritten to that assignment or exam in Canvas (`_assignments`, `_exams` in `canvas-map.json`). Not sent yet: `link-unknown-assignment` or `link-unknown-exam`, and the link stays as written. With `--public-markers` the link is plain text: assignments and exams aren't on the public site |
 | Raw HTML | Passed through as-is (you write its classes yourself) |
 
 Classes you write as `{.name}` get the `cs_` prefix automatically. Section ids come from the leading number (`1.1` → `1_1`), otherwise a slug. Keep numbering stable: student bookmarks and cross-links depend on it.
@@ -199,9 +200,9 @@ A block may hold one question or several, separated by a blank line. Each questi
 | `ordenen` | `Volgorde:` the lines in the **correct** order | Ordering |
 | `categoriseren` | `Indeling:` lines `item → categorie`, optional `Afleiders:` (items in no category) | Categorization |
 | `numeriek` | `Juist: 1` · `3,5` · `1,5 ± 0,1` · `10 ± 5 %` · `190 tot 210`, several separated by `\|` | Numeric (exact, margin, range) |
-| `dropdown` *(experimental)* | Blanks in `Vraag`: `[[*juist\|fout\|fout]]`, the `*` marks the right option | Fill in the blank, dropdown |
-| `woordenbank` *(experimental)* | Blanks in `Vraag`: `[[woord]]`, optional `Afleiders:` | Fill in the blank, word bank |
-| `invullen` *(experimental)* | `Juist: variant \| variant` (one blank after the question), or `[[a\|b]]` blanks in `Vraag` | Fill in the blank, open entry; any listed variant counts |
+| `dropdown` | Blanks in `Vraag`: `[[*juist\|fout\|fout]]`, the `*` marks the right option | Fill in the blank, dropdown |
+| `woordenbank` | Blanks in `Vraag`: `[[woord]]`, optional `Afleiders:` | Fill in the blank, word bank |
+| `invullen` | `Juist: variant \| variant` (one blank after the question), or `[[a\|b]]` blanks in `Vraag` | Fill in the blank, open entry; any listed variant counts |
 
 Every type also takes `Feedback:` (always shown after the attempt), and optionally `Feedback bij juist antwoord:` and `Feedback bij fout antwoord:`. `Code:` takes indented lines and becomes a code block under the question. Backticks and `**vet**` work in questions, options and feedback.
 
@@ -221,7 +222,7 @@ In a dry run, `out/quizzes/*.json` holds the exact payload per quiz, and the qui
 
 - **Editing after attempts.** Replacing questions in a quiz students already took may be refused by Canvas or may affect their earlier results. For a Test jezelf that's usually acceptable. If Canvas refuses, either edit that question in Canvas, or give the heading a new id (`### Test jezelf 1.1 – Titel {#tj-1-1-v2}`) to create a fresh quiz.
 - **Renaming a heading** creates a new quiz (the key is based on the heading). Give the heading a fixed id with `{#…}` if you expect to rename it.
-- **Experimental types.** Instructure documents fill-in-the-blank scoring, but not how blanks are positioned in the question. Check `dropdown`, `woordenbank` and `invullen` questions in Canvas after the first publish.
+- **Fill-in-the-blank and formula types.** Instructure documents fill-in-the-blank scoring, but not how blanks are positioned in the question; `dropdown`, `woordenbank`, `invullen` and `formule` follow what Canvas does and have worked in practice, so the tool no longer warns about them. The public export still lists them per quiz (`experimental`).
 - **Ordering.** The tool sends the items in the correct order and relies on Canvas to shuffle them for students. Check this once in Student View.
 
 Options in `course.config.json` (`quizzes`):
@@ -286,7 +287,7 @@ The text outside the question blocks becomes the instructions at the top of the 
 | `open vraag` | `Woorden: 50 tot 300` (or `tot 300`, `50 tot`), `Beoordeling:` notes for the grader | Essay, graded by hand |
 | `bestand` | `Bestanden: 1`, `Bestandstypes: pdf, docx` | File upload, graded by hand |
 | `hotspot` | `Afbeelding: images/netwerk.png` (in `exams/images/`), `Zone: rechthoek x1 y1 x2 y2`, `ovaal x1 y1 x2 y2` or `veelhoek x,y x,y x,y …`, in % of the image | Hot spot |
-| `formule` *(experimental)* | `Formule: 2 * x + y`, `Variabelen:` lines `x: 1 tot 10, 0 decimalen`, `Marge: 0,1` or `1 %`, `Oplossingen: 10` (1–200). `Vraag` shows each variable as `[x]` | Formula |
+| `formule` | `Formule: 2 * x + y`, `Variabelen:` lines `x: 1 tot 10, 0 decimalen`, `Marge: 0,1` or `1 %`, `Oplossingen: 10` (1–200). `Vraag` shows each variable as `[x]` | Formula |
 
 A formula may use numbers, its variables, `+ - * / ^` (or `**`), brackets, `pi`, `e` and `abs sqrt sin cos tan ln log exp round floor ceil`. The tool works out the answers itself with its own small calculator (never `eval`), the same ones on every run. Check a formula question once in Canvas.
 
@@ -484,6 +485,14 @@ Done at build time by Shiki (`code.theme`, default `github-dark-default`). Every
 6. **Front page.** The page with `home: true` is made the course's front page when that changed (`_frontPage` in `canvas-map.json`), see "Front matter".
 7. **Report leftovers.** A page in `canvas-map.json` whose `.md` file is gone is reported (like a removed quiz), never deleted.
 
+**Renamed pages (`canvas-renames.json`).** Renaming a `.md` file would make a new page and quiz and leave the old ones as leftovers. A project can say which files were renamed since the last publish:
+
+```json
+{ "renames": [{ "from": "module-3.md", "to": "module-5.md" }] }
+```
+
+Before anything else, the tool moves their entries in `canvas-map.json`: the page, its quizzes (`<file>#<id>` in `_quizzes`) and `_frontPage`. The page then keeps its Canvas page and quizzes. A real publish saves the moved map with the pages; a dry run moves them in memory only. A rename whose old name isn't in the map is skipped, so applying the file again changes nothing. One whose new name is in the map already is left alone (`rename-conflict`). Names are files in the content folder; anything else stops the run (`config`). Cursusstudio writes this file; by hand you can also rename the keys in `canvas-map.json` yourself.
+
 **The build owns these pages.** Edits made directly in Canvas are overwritten on the next publish.
 
 **Network errors.** A failed request names the request, the host, the real cause with its code and a hint, for example `GET https://canvas.ehb.be/api/v1/courses/43147/pages failed: getaddrinfo ENOTFOUND canvas.ehb.be (ENOTFOUND)`. A dropped connection (`ECONNRESET`, `UND_ERR_SOCKET`, timeouts) is retried up to 4 times (after 1, 2 and 4 s) for GET, PUT and DELETE. POST and PATCH are only retried when the request never reached the server (the connection or TLS handshake failed), so nothing is created twice. A file upload that drops is started again from the beginning (up to 3 times): `on_duplicate: overwrite` replaces the same file, so no copies appear. Uploads go to Instructure's file storage (`inst-fs-….inscloudgate.net`), not to the Canvas host, so a network can work for Canvas and still fail for uploads. A VPN is a common cause: if uploads keep failing, sync without it or pick another VPN server. Running the sync again after a failure is safe: unchanged pages are skipped. Certificate errors (`SELF_SIGNED_CERT_IN_CHAIN`, `UNABLE_TO_VERIFY_LEAF_SIGNATURE`) usually mean a network proxy that replaces certificates: set `NODE_EXTRA_CA_CERTS` to its root certificate or use another network.
@@ -505,7 +514,7 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 | `error` | `message`, `code`, `hint` (and `status` for a Canvas HTTP error) | The run failed; exit code 1 |
 | `result` | summary | Always the last line of a successful run |
 
-**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`, `exam-setting` (unknown setting, ignored), `exam-invalid`, `exam-recreated`, `assignment-setting` (unknown setting, ignored), `assignment-invalid`, `assignment-recreated`.
+**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `link-unknown-assignment`, `link-unknown-exam`, `rename-conflict`, `quiz-invalid`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`, `exam-setting` (unknown setting, ignored), `exam-invalid`, `exam-recreated`, `assignment-setting` (unknown setting, ignored), `assignment-invalid`, `assignment-recreated`.
 
 **Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes`, `blocked-exam`, `blocked-assignment` (publish refused, see the warnings), `exam-published` (questions of a published exam changed; nothing written), `assignment-published` (points, grading, submission types or group of a published assignment changed; nothing written), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
 
@@ -572,7 +581,7 @@ node sync.js --dry-run --json --public-markers --quiz-data .public/quizzes --pag
 
 `test/golden/` holds the dry-run output of the example course (HTML, quiz payloads and the human log); the tests fail when any of it changes. After a deliberate change to the rendered output or to `test/fixtures/`, run `node scripts/update-golden.js` and review the diff before committing. Publishing is tested against a small fake Canvas (`test/fake-canvas.js`). Course projects receive `test/` and `scripts/` through `npm run update`, so their tests match their tool version.
 
-**Checking the course.** `node scripts/check-content.js` does a dry run of the project's own `content/` and fails on every warning that needs a fix before publishing: an invalid quiz, a missing image or download, an image without alt text, a link to an unknown page, a blocking marker. Markers and a front page on unpublished pages, and experimental quiz types, are allowed. `.github/workflows/test.yml` runs this check and `npm test` on every push to `main` and on every pull request.
+**Checking the course.** `node scripts/check-content.js` does a dry run of the project's own `content/` and fails on every warning that needs a fix before publishing: an invalid quiz, a missing image or download, an image without alt text, a link to an unknown page, a blocking marker. Markers and a front page on unpublished pages are allowed. `.github/workflows/test.yml` runs this check and `npm test` on every push to `main` and on every pull request.
 
 ## Running from GitHub Actions (optional)
 
