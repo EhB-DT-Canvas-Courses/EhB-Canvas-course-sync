@@ -6,8 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
-# An exam's dates, given per publish (README "Exams")
+# An exam's or assignment's dates, given per publish (README "Exams", "Assignments")
 exam-publish.json
+assignment-publish.json
 
 # Build output
 out/

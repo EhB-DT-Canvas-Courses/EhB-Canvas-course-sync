@@ -9,7 +9,7 @@
 //   node update.js --force         also when tool files have uncommitted changes
 //   node update.js --no-install    skip "npm ci" after package-lock.json changed
 //
-// Never written: content/, review/, exams/, exam-publish.json, .env, canvas-map.json, out/, theme-upload/.
+// Never written: content/, review/, exams/, exam-publish.json, assignments/, assignment-publish.json, .env, canvas-map.json, out/, theme-upload/.
 // course.config.json and pdf.config.json only get keys they are missing; existing values stay.
 // Files that exist only in this project (an extra logo in assets/) are kept, never deleted,
 // except in test/: that folder belongs to the tool, so it becomes an exact copy of upstream.
@@ -34,7 +34,7 @@ const MIRRORED = ['test'];
 // Only missing keys are added.
 const MERGED = ['course.config.json', 'pdf.config.json'];
 // Never written, whatever happens.
-const PROTECTED = ['content', 'review', 'exams', 'exam-publish.json', '.env', 'canvas-map.json', 'out', 'theme-upload', 'node_modules', '.git'];
+const PROTECTED = ['content', 'review', 'exams', 'exam-publish.json', 'assignments', 'assignment-publish.json', '.env', 'canvas-map.json', 'out', 'theme-upload', 'node_modules', '.git'];
 const SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 
 // ---- arguments ----------------------------------------------------------------

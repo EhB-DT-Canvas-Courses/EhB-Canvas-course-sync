@@ -1,7 +1,8 @@
 'use strict';
 // A tiny in-memory Canvas for tests: the page endpoints sync.js uses (list, create, update incl.
-// front_page) and New Quizzes with their assignment groups and the exam calls (the assignment's
-// published flag, media uploads for hot spot images). Every request is recorded.
+// front_page), New Quizzes with their assignment groups and the exam calls (the assignment's
+// published flag, media uploads for hot spot images), plain assignments, and course file uploads
+// (the three steps). Every request is recorded.
 
 const http = require('http');
 
@@ -10,12 +11,13 @@ function slug(title) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: initialQuizzes = [], groups = [] } = {}) {
+async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: initialQuizzes = [], groups = [], assignments = [] } = {}) {
   let nextId = 100;
   const pages = initial.map((p) => ({ page_id: nextId++, url: slug(p.title), published: false, front_page: false, ...p }));
   const quizzes = initialQuizzes.map((q) => ({ items: [], published: true, ...q }));
   const requests = [];
   const uploads = []; // hot spot images: { path, contentType, size }
+  const files = []; // course files: { id, name, folder, size, hidden }
   const fake = { failUpdateOf: null }; // the address of a page that can't be updated
   const base = `/api/v1/courses/${courseId}/pages`;
 
@@ -29,6 +31,14 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
         uploads.push({ path: url.pathname, query: url.search, contentType: req.headers['content-type'], size: Buffer.concat(chunks).length });
         res.writeHead(200);
         return res.end();
+      }
+      const fileUpload = url.pathname.match(/^\/file-upload\/(\d+)$/);
+      if (fileUpload && req.method === 'POST') { // step 2 of a file upload: multipart, no token
+        requests.push({ method: req.method, path: url.pathname, body: null, auth: req.headers.authorization });
+        const file = files.find((f) => String(f.id) === fileUpload[1]);
+        file.size = Buffer.concat(chunks).length;
+        res.writeHead(201, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ id: file.id, display_name: file.name }));
       }
       const raw = Buffer.concat(chunks).toString('utf8');
       const body = raw ? JSON.parse(raw) : null;
@@ -69,6 +79,29 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
         const group = { id: nextId++, name: body.name, group_weight: body.group_weight };
         groups.push(group);
         return send(200, group);
+      }
+      if (url.pathname === `${course}/files` && req.method === 'POST') { // step 1: announce the file
+        const file = { id: nextId++, name: body.name, folder: body.parent_folder_path, size: null, hidden: false };
+        files.push(file);
+        return send(200, { upload_url: `http://${req.headers.host}/file-upload/${file.id}`, upload_params: { filename: body.name }, file_param: 'file' });
+      }
+      const fileAttrs = url.pathname.match(/^\/api\/v1\/files\/(\d+)$/);
+      if (fileAttrs && req.method === 'PUT') {
+        const file = files.find((f) => String(f.id) === fileAttrs[1]);
+        if (!file) return send(404, { errors: [{ message: 'file not found' }] });
+        if (body.hidden !== undefined) file.hidden = body.hidden;
+        return send(200, file);
+      }
+      if (url.pathname === `${course}/assignments` && req.method === 'POST') {
+        const assignment = { id: nextId++, published: true, ...body.assignment }; // so a test sees the tool sends published: false
+        assignments.push(assignment);
+        return send(200, assignment);
+      }
+      const plain = url.pathname.startsWith(`${course}/assignments/`)
+        && assignments.find((a) => String(a.id) === url.pathname.split('/').pop());
+      if (plain) {
+        if (req.method === 'PUT') Object.assign(plain, body.assignment);
+        return send(200, plain);
       }
       if (url.pathname.startsWith(`${course}/assignments/`)) {
         const quiz = quizzes.find((q) => String(q.id) === url.pathname.split('/').pop());
@@ -122,6 +155,8 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
     pages,
     quizzes,
     groups,
+    assignments,
+    files,
     requests,
     uploads,
     frontPageRequests: () => requests.filter((r) => r.method === 'PUT' && r.body && r.body.wiki_page && r.body.wiki_page.front_page),
