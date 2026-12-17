@@ -6,6 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
+# An exam's dates, given per publish (README "Exams")
+exam-publish.json
+
 # Build output
 out/
 !test/golden/out/

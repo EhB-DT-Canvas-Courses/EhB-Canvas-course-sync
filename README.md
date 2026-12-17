@@ -36,7 +36,7 @@ npm run update                # update, then "npm ci" if the dependencies change
 | `sync.js`, `convert-pdf.js`, `build-theme.js`, `update.js`, `template.html`, `package.json`, `package-lock.json`, `README.md`, `.gitignore`, `lib/`, `css/`, `theme/`, `assets/`, `scripts/`, `.github/workflows/test.yml` | Replaced by the upstream version |
 | `test/` | Becomes an exact copy of upstream: files that are no longer upstream are removed, so the tests and golden snapshots always match the tool version |
 | `course.config.json`, `pdf.config.json` | Only **missing** keys are added (new options); every value you set stays as it is |
-| `content/`, `review/`, `glossary.json`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
+| `content/`, `review/`, `exams/`, `exam-publish.json`, `glossary.json`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
 | Files only in the project (an extra logo in `assets/`, another workflow in `.github/workflows/`) | Kept, never deleted (except in `test/`) |
 
 - **Safe to undo.** In a git project the update stops when a tool file has uncommitted changes (`--force` overrides). Afterwards `git diff` shows exactly what changed; the script prints the `git restore` command that undoes it without touching course text.
@@ -78,6 +78,8 @@ Only `.md` files directly in `content/` are read; files whose name starts with `
 | `node sync.js --with-pdf` | Also build the PDF of the **published** pages, upload it and link it at the bottom of every TOC (see "PDF in the course"). |
 | `node sync.js --with-glossary` | Also publish the terms in `glossary.json` as a page and link it at the bottom of every TOC (see "Glossary in the course"). |
 | `node sync.js --without-glossary` | Remove that link again. The page stays in Canvas. |
+| `node sync.js --exam exams/januari.md` | Send one exam to Canvas as a graded quiz, and nothing else (see "Exams"). |
+| `node sync.js --exam exams/januari.md --dry-run` | Check the exam and write its payload to `out/exams/januari.json`. |
 | `npm run pdf` | Whole course as one PDF in `out/pdf/` (see "PDF of the whole course"). Never touches Canvas. |
 | `npm run update` | Update the tool files from the upstream repository; `content/` and `review/` are never touched (see "Updating a course project"). |
 
@@ -237,6 +239,65 @@ Options in `course.config.json` (`quizzes`):
 | `metaText` | `{n} vragen · telt niet mee · onbeperkt pogingen` | Line under the button on the page |
 
 `blocks.quiz` sets the block's `logo` (default `assets/icons/quiz.svg`, `false` for none), `linkText` and `linkTarget`.
+
+## Exams (`sync.js --exam`)
+
+An exam is a graded New Quiz, written in `exams/<name>.md`, outside `content/`. A course publish never reads `exams/`: an exam goes to Canvas only with `node sync.js --exam exams/<name>.md`, one exam at a time.
+
+````markdown
+---
+title: Examen Programming 1 – januari
+group: Examens          # assignment group; created with weight 0 if it doesn't exist
+attempts: 1             # a number, or "onbeperkt"
+keep: highest           # highest | latest | average | first (with more attempts)
+timeLimit: 120          # minutes; leave out for no limit
+shuffleQuestions: true
+shuffleAnswers: true
+oneAtATime: false
+backtracking: true      # only matters with oneAtATime
+calculator: none        # none | basic | scientific
+results: after-last     # none | score | after-each | after-last
+points: 40              # optional: the total; default the sum of Punten
+---
+
+Lees elke vraag goed. Je mag je cursus niet gebruiken.
+
+```text
+Type: meerkeuze
+Punten: 2
+Vraag: Welke instructie is ondubbelzinnig?
+Opties:
+A. ...
+B. ...
+Juist: B
+```
+````
+
+The text outside the question blocks becomes the instructions at the top of the quiz. Question blocks are ```` ```text ```` blocks that start with `Type:` (or `Sectie:`), in the format of Test jezelf, with three differences:
+
+- **`Punten:`** on any question (default 1, a decimal comma is fine). The exam is worth their sum, unless `points` says otherwise (for example when you add an item bank in Canvas).
+- **Feedback is optional.** What students see after handing in is the `results` setting: `none` (nothing), `score` (only the score, the default), `after-each` (everything after each attempt), `after-last` (answers and feedback after the last attempt).
+- **Four types only exams have.** A Test jezelf with one of them is refused.
+
+| Type | Fields | Canvas type |
+|---|---|---|
+| `open vraag` | `Woorden: 50 tot 300` (or `tot 300`, `50 tot`), `Beoordeling:` notes for the grader | Essay, graded by hand |
+| `bestand` | `Bestanden: 1`, `Bestandstypes: pdf, docx` | File upload, graded by hand |
+| `hotspot` | `Afbeelding: images/netwerk.png` (in `exams/images/`), `Zone: rechthoek x1 y1 x2 y2`, `ovaal x1 y1 x2 y2` or `veelhoek x,y x,y x,y …`, in % of the image | Hot spot |
+| `formule` *(experimental)* | `Formule: 2 * x + y`, `Variabelen:` lines `x: 1 tot 10, 0 decimalen`, `Marge: 0,1` or `1 %`, `Oplossingen: 10` (1–200). `Vraag` shows each variable as `[x]` | Formula |
+
+A formula may use numbers, its variables, `+ - * / ^` (or `**`), brackets, `pi`, `e` and `abs sqrt sin cos tan ln log exp round floor ceil`. The tool works out the answers itself with its own small calculator (never `eval`), the same ones on every run. Check a formula question once in Canvas.
+
+**What `--exam` does:**
+
+- **Validates first**, like Test jezelf: any problem stops it before Canvas is called (`blocked-exam`).
+- **A new exam is created unpublished and assigned to nobody** (`only_visible_to_overrides`, without overrides). You publish it and assign it in Canvas. After that the tool never changes its published state, who it is assigned to, or the weight of a group.
+- **Dates and the access code are not in the Markdown.** The dates come from `exam-publish.json` (`{ "unlockAt": "2027-01-20T08:00:00Z", "dueAt": …, "lockAt": … }`, ISO 8601; `null` clears a date, a missing key leaves it alone; ignored by git). They are the dates for everyone: once you assign the exam to everyone, they apply. The access code comes from the environment variable `EXAM_ACCESS_CODE`; without it the exam has none. The code is never written to a file or the log, and a dry run shows `(set)`.
+- **Settings, dates and the access code are sent on every run.** The questions only when they changed (a hash in `canvas-map.json`, `_exams`).
+- **Questions are replaced only while the exam is unpublished in Canvas.** A published exam may have attempts, so the run is refused (`exam-published`) before anything is written. Change only dates and settings then, or unpublish it in Canvas first (Canvas allows that only before anyone started it). The tool reads only the assignment's `published` flag, nothing about students.
+- **Leaves what you add in Canvas.** Only the questions the tool made (their ids are in `_exams`) are deleted when questions are replaced. An item bank or a question you add in Canvas stays. The API can't make item banks or "pick N from a bank": add those in Canvas.
+- **Hot spot images** go to the quiz's own storage (`media_upload_url`), not to the course Files, so students can't find them beforehand.
+- **An exam deleted in Canvas** is created again, with a warning. Renaming the file makes a new exam; the old one stays in Canvas. The tool never deletes an exam.
 
 ## PDF of the whole course
 
@@ -399,20 +460,21 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 
 | `type` | Fields | When |
 |---|---|---|
-| `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`; `note` for informational lines |
+| `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`, `exam`; `note` for informational lines |
 | `warning` | `file`, `line`, `code`, `message` | Everything the human log shows with `!` |
 | `page` | `file`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `renamed`, `updated`, `skipped` (HTML unchanged). The glossary's page has `glossary.json` as its `file` |
 | `quiz` | `key`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `updated`, `unchanged`, `recreated` |
+| `exam` | `file`, `action`, `url`, `questionsReplaced` | `--exam` publish only. `action`: `created`, `recreated`, `updated` (questions replaced), `settings` (only settings, dates and code) |
 | `file` | `path`, `action`, `url` | Publish only. Images, downloads, block logos and the PDF (`pdf/<name>`). `action`: `uploaded`, `unchanged` |
 | `orphan` | `kind` (`quiz` or `page`), `key` or `file`, `url` | Publish only. Exists in Canvas, no longer in the Markdown; never deleted |
 | `error` | `message`, `code`, `hint` (and `status` for a Canvas HTTP error) | The run failed; exit code 1 |
 | `result` | summary | Always the last line of a successful run |
 
-**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`.
+**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`, `exam-setting` (unknown setting, ignored), `exam-invalid`, `exam-recreated`.
 
-**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes` (publish refused, see the warnings), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
+**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes`, `blocked-exam` (publish refused, see the warnings), `exam-published` (questions of a published exam changed; nothing written), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
 
-**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, glossary: "created" | "updated" | "unchanged" | "unlinked" | null, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
+**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, glossary: "created" | "updated" | "unchanged" | "unlinked" | null, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `--exam` ends with `{ dryRun, exam, title, questions }`, plus `points` in a dry run and `action`, `url`, `questionsReplaced` on a publish. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
 
 ```bash
 node sync.js --dry-run --json | jq -c 'select(.type == "warning") | [.file, .line, .code]'
@@ -499,7 +561,8 @@ The token has your full Canvas permissions, including sub-account admin. Give it
 
 - Images in raw HTML (`<img src="...">`) are passed through as-is, not uploaded. Use Markdown image syntax.
 - Old image files are not deleted from Canvas when you remove them from the Markdown.
-- Images inside quiz questions.
+- Images inside quiz questions (except the image of a hot spot question in an exam).
+- Item banks and "pick N from a bank": the Canvas API can't create them. Add them to an exam in Canvas.
 - Quizzes are not deleted from Canvas when you remove them from the Markdown (they are reported).
 - Module items. Pages are not added to Canvas Modules automatically.
 - Deleting pages when a `.md` file is removed. This is deliberately manual.

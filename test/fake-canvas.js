@@ -1,6 +1,7 @@
 'use strict';
 // A tiny in-memory Canvas for tests: the page endpoints sync.js uses (list, create, update incl.
-// front_page) and New Quizzes with their assignment groups. Every request is recorded.
+// front_page) and New Quizzes with their assignment groups and the exam calls (the assignment's
+// published flag, media uploads for hot spot images). Every request is recorded.
 
 const http = require('http');
 
@@ -14,14 +15,22 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
   const pages = initial.map((p) => ({ page_id: nextId++, url: slug(p.title), published: false, front_page: false, ...p }));
   const quizzes = initialQuizzes.map((q) => ({ items: [], published: true, ...q }));
   const requests = [];
+  const uploads = []; // hot spot images: { path, contentType, size }
   const fake = { failUpdateOf: null }; // the address of a page that can't be updated
   const base = `/api/v1/courses/${courseId}/pages`;
 
   const server = http.createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c) => { raw += c; });
+    const chunks = [];
+    req.on('data', (c) => { chunks.push(c); });
     req.on('end', () => {
       const url = new URL(req.url, 'http://fake');
+      if (url.pathname.startsWith('/media-upload/')) { // the signed storage address: no token, raw bytes
+        requests.push({ method: req.method, path: url.pathname, body: null, auth: req.headers.authorization });
+        uploads.push({ path: url.pathname, query: url.search, contentType: req.headers['content-type'], size: Buffer.concat(chunks).length });
+        res.writeHead(200);
+        return res.end();
+      }
+      const raw = Buffer.concat(chunks).toString('utf8');
       const body = raw ? JSON.parse(raw) : null;
       requests.push({ method: req.method, path: url.pathname, body, auth: req.headers.authorization });
       const send = (status, data) => {
@@ -57,12 +66,17 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
       const course = `/api/v1/courses/${courseId}`;
       if (url.pathname === `${course}/assignment_groups`) {
         if (req.method === 'GET') return send(200, groups);
-        const group = { id: nextId++, name: body.name };
+        const group = { id: nextId++, name: body.name, group_weight: body.group_weight };
         groups.push(group);
         return send(200, group);
       }
-      if (req.method === 'PUT' && url.pathname.startsWith(`${course}/assignments/`)) {
-        quizzes.find((q) => String(q.id) === url.pathname.split('/').pop()).published = body.assignment.published;
+      if (url.pathname.startsWith(`${course}/assignments/`)) {
+        const quiz = quizzes.find((q) => String(q.id) === url.pathname.split('/').pop());
+        if (!quiz) return send(404, { errors: [{ message: 'assignment not found' }] });
+        if (req.method === 'GET') return send(200, { id: Number(quiz.id), published: quiz.published, only_visible_to_overrides: !!quiz.only_visible_to_overrides });
+        for (const key of ['published', 'only_visible_to_overrides', 'omit_from_final_grade']) {
+          if (body.assignment[key] !== undefined) quiz[key] = body.assignment[key];
+        }
         return send(200, {});
       }
       const quizBase = `/api/quiz/v1/courses/${courseId}/quizzes`;
@@ -76,13 +90,24 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
         quizzes.push(quiz);
         return send(200, quiz);
       }
+      const media = url.pathname.match(new RegExp(`^${quizBase}/(\\d+)/items/media_upload_url$`));
+      if (media && req.method === 'GET' && quizzes.some((q) => String(q.id) === media[1])) {
+        return send(200, { url: `http://${req.headers.host}/media-upload/${media[1]}/${nextId++}?signature=secret` });
+      }
       const [, quizId, items, itemId] = url.pathname.match(new RegExp(`^${quizBase}/(\\d+)(/items(?:/(\\d+))?)?$`)) || [];
       const quiz = quizzes.find((q) => String(q.id) === quizId);
       if (quiz) {
         if (!items && req.method === 'PATCH') Object.assign(quiz, body.quiz);
         if (!items) return send(200, quiz);
-        if (req.method === 'POST') quiz.items.push({ id: nextId++, ...body.item });
-        if (req.method === 'DELETE') quiz.items = quiz.items.filter((i) => String(i.id) !== itemId);
+        if (req.method === 'POST') { // like Canvas: the created item
+          const item = { id: String(nextId++), ...body.item };
+          quiz.items.push(item);
+          return send(200, item);
+        }
+        if (req.method === 'DELETE') {
+          if (!quiz.items.some((i) => String(i.id) === itemId)) return send(404, { errors: [{ message: 'item not found' }] });
+          quiz.items = quiz.items.filter((i) => String(i.id) !== itemId);
+        }
         return send(200, quiz.items);
       }
       send(404, { errors: [{ message: `not implemented in fake: ${req.method} ${url.pathname}` }] });
@@ -98,6 +123,7 @@ async function startFakeCanvas({ courseId = 1, pages: initial = [], quizzes: ini
     quizzes,
     groups,
     requests,
+    uploads,
     frontPageRequests: () => requests.filter((r) => r.method === 'PUT' && r.body && r.body.wiki_page && r.body.wiki_page.front_page),
     reset() { requests.length = 0; },
     close: () => new Promise((resolve) => server.close(resolve)),
