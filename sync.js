@@ -15,6 +15,8 @@
 //   node sync.js --dry-run --public-markers --quiz-data <dir> --page-data <file>
 //                                   public export: data-ti-* markers, quiz and page data (README "Public export flags")
 //   node sync.js --dry-run --inventory <file>       which pages, quizzes and files the Markdown uses (README "Inventory")
+//   node sync.js --exam exams/<name>.md            send one exam to Canvas as a graded quiz (README "Exams"); only that
+//   node sync.js --exam exams/<name>.md --dry-run  check it and write its payload to out/exams
 //
 // Local images (![alt](images/x.png)) and linked files ([text](files/module-1/x.zip)) are uploaded to the course's Files first.
 // "Test jezelf" blocks become Canvas New Quizzes; the page links to them.
@@ -31,6 +33,8 @@ const { Canvas } = require('./lib/canvas');
 const { createImages } = require('./lib/images');
 const { parseQuiz, buildPayload, publicQuiz } = require('./lib/quiz');
 const { syncQuizzes, quizOptions } = require('./lib/quizsync');
+const { examPath, readExam, buildExamPayload, readPublishFile } = require('./lib/exam');
+const { syncExam } = require('./lib/examsync');
 const { loadConfig } = require('./lib/config');
 const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
 const { pageColours } = require('./lib/palette');
@@ -54,6 +58,7 @@ const PUBLIC_MARKERS = args.includes('--public-markers');
 const QUIZ_DATA = optValue('--quiz-data');
 const PAGE_DATA = optValue('--page-data');
 const INVENTORY = optValue('--inventory');
+const EXAM_ARG = optValue('--exam');
 
 log.configure({ json: JSON_OUT });
 loadDotEnv(path.join(ROOT, '.env'));
@@ -77,6 +82,13 @@ async function main() {
     if (args.includes(flag) && !DRY) throw log.toolError(`${flag} only works with --dry-run`, 'usage');
   }
 
+  if (args.includes('--exam')) {
+    if (!EXAM_ARG || EXAM_ARG.startsWith('--')) throw log.toolError('--exam needs a file name, e.g. --exam exams/januari.md', 'usage');
+    const clash = ['--only', '--with-pdf', '--with-glossary', '--without-glossary', '--public-markers', '--quiz-data', '--page-data', '--inventory', '--asset-base-url']
+      .filter((flag) => args.includes(flag));
+    if (clash.length) throw log.toolError(`--exam sends one exam only; it doesn't work with ${clash.join(', ')}`, 'usage');
+  }
+
   if (WITH_GLOSSARY && WITHOUT_GLOSSARY) throw log.toolError('--with-glossary and --without-glossary exclude each other', 'usage');
   // The link is in the overview of every page, so one page can't decide about it.
   if ((WITH_GLOSSARY || WITHOUT_GLOSSARY) && ONLY) throw log.toolError('--with-glossary and --without-glossary work on the whole course, not with --only', 'usage');
@@ -89,6 +101,7 @@ async function main() {
   log.configure({ contentDir: config.contentDir || 'content' });
   map = fs.existsSync(MAP_FILE) ? JSON.parse(fs.readFileSync(MAP_FILE, 'utf8')) : {};
   coursePath = `${config.baseUrl.replace(/\/$/, '')}/courses/${config.courseId}`;
+  if (args.includes('--exam')) return runExam();
 
   const renderer = createRenderer(config, { publicMarkers: PUBLIC_MARKERS });
   const glossary = WITH_GLOSSARY ? loadGlossary(ROOT) : null; // first: without terms nothing is sent to Canvas
@@ -378,6 +391,51 @@ async function main() {
       pagesUpdated: changed, pagesUnchanged: pages.length - changed, filesUploaded: uploaded,
       quizzes: quizStats || { created: 0, adopted: 0, updated: 0, unchanged: 0 }, glossary: glossaryState, pdf: pdfState, frontPage,
     }, human);
+}
+
+// --exam: one exam, nothing else. Pages, quizzes, the PDF and the glossary are left alone.
+async function runExam() {
+  const target = examPath(ROOT, EXAM_ARG);
+  if (!target) throw log.toolError(`--exam ${EXAM_ARG}: an exam is a .md file in exams/, e.g. exams/januari.md`, 'usage');
+  if (!fs.existsSync(target.abs)) throw log.toolError(`--exam ${EXAM_ARG}: no such exam in exams/`, 'usage');
+
+  log.progress('validate', 'Checking the exam');
+  const exam = readExam(ROOT, target.rel);
+  for (const message of exam.warnings) log.warning({ file: target.rel, code: 'exam-setting', message }, `  ! ${message}`);
+  for (const message of exam.problems) log.warning({ file: target.rel, code: 'exam-invalid', message }, `  ! ${message}`);
+  if (exam.quiz.experimental.length) {
+    const message = `${target.rel}: uses ${exam.quiz.experimental.join(', ')} (experimental): check these questions in Canvas after publishing`;
+    log.warning({ file: target.rel, code: 'quiz-experimental', message }, `  ! ${message}`);
+  }
+  if (exam.problems.length) {
+    throw log.toolError(`Not publishing: ${exam.problems.length} problem(s) in ${target.rel}, see the warnings above.`, 'blocked-exam');
+  }
+  let publish;
+  try {
+    publish = readPublishFile(ROOT);
+  } catch (err) {
+    throw log.toolError(err.message, 'config');
+  }
+  // From the environment only: the access code is never in a file of the project.
+  const accessCode = process.env.EXAM_ACCESS_CODE || null;
+  const summary = { exam: target.rel, title: exam.settings.title, questions: exam.quiz.questions.length };
+
+  if (DRY) {
+    const payload = buildExamPayload(exam, { publish, accessCode });
+    if (accessCode) payload.quiz.quiz_settings.student_access_code = '(set)';
+    const out = path.join(ROOT, 'out', 'exams');
+    fs.mkdirSync(out, { recursive: true });
+    const file = path.join(out, path.basename(target.rel, '.md') + '.json');
+    fs.writeFileSync(file, JSON.stringify(payload, null, 2) + '\n');
+    return log.result({ dryRun: true, ...summary, points: payload.quiz.points_possible },
+      `Dry run: exam "${exam.settings.title}" is valid (${summary.questions} questions, ${payload.quiz.points_possible} points); payload in out/exams.`);
+  }
+
+  log.progress('exam', 'Sending the exam to Canvas');
+  const canvas = new Canvas(config.baseUrl, process.env.CANVAS_TOKEN);
+  const r = await syncExam({ canvas, config, map, saveMap, exam, root: ROOT, publish, accessCode, coursePath, force: FORCE });
+  log.result({ dryRun: false, ...summary, action: r.action, url: r.url, questionsReplaced: r.questionsReplaced },
+    `Done: exam "${exam.settings.title}" ${r.action} (${r.questionsReplaced ? 'questions replaced' : 'questions unchanged'}) -> ${r.url}`);
 }
 
 // The page with `home: true`, if exactly one and published; warns (and returns null) otherwise.
