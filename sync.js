@@ -17,6 +17,8 @@
 //   node sync.js --dry-run --inventory <file>       which pages, quizzes and files the Markdown uses (README "Inventory")
 //   node sync.js --exam exams/<name>.md            send one exam to Canvas as a graded quiz (README "Exams"); only that
 //   node sync.js --exam exams/<name>.md --dry-run  check it and write its payload to out/exams
+//   node sync.js --assignment assignments/<name>.md            send one assignment to Canvas (README "Assignments"); only that
+//   node sync.js --assignment assignments/<name>.md --dry-run  check it and write its payload and description to out/assignments
 //
 // Local images (![alt](images/x.png)) and linked files ([text](files/module-1/x.zip)) are uploaded to the course's Files first.
 // "Test jezelf" blocks become Canvas New Quizzes; the page links to them.
@@ -35,6 +37,8 @@ const { parseQuiz, buildPayload, publicQuiz } = require('./lib/quiz');
 const { syncQuizzes, quizOptions } = require('./lib/quizsync');
 const { examPath, readExam, buildExamPayload, readPublishFile } = require('./lib/exam');
 const { syncExam } = require('./lib/examsync');
+const { ASSIGNMENTS_DIR, PUBLISH_FILE, assignmentPath, readAssignment, buildAssignmentPayload, readDates } = require('./lib/assignment');
+const { prepareAssignment, syncAssignment, reportOrphanAssignments } = require('./lib/assignmentsync');
 const { loadConfig } = require('./lib/config');
 const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
 const { pageColours } = require('./lib/palette');
@@ -59,6 +63,7 @@ const QUIZ_DATA = optValue('--quiz-data');
 const PAGE_DATA = optValue('--page-data');
 const INVENTORY = optValue('--inventory');
 const EXAM_ARG = optValue('--exam');
+const ASSIGNMENT_ARG = optValue('--assignment');
 
 log.configure({ json: JSON_OUT });
 loadDotEnv(path.join(ROOT, '.env'));
@@ -88,6 +93,12 @@ async function main() {
       .filter((flag) => args.includes(flag));
     if (clash.length) throw log.toolError(`--exam sends one exam only; it doesn't work with ${clash.join(', ')}`, 'usage');
   }
+  if (args.includes('--assignment')) {
+    if (!ASSIGNMENT_ARG || ASSIGNMENT_ARG.startsWith('--')) throw log.toolError('--assignment needs a file name, e.g. --assignment assignments/opdracht-1.md', 'usage');
+    const clash = ['--only', '--exam', '--with-pdf', '--with-glossary', '--without-glossary', '--public-markers', '--quiz-data', '--page-data', '--inventory']
+      .filter((flag) => args.includes(flag));
+    if (clash.length) throw log.toolError(`--assignment sends one assignment only; it doesn't work with ${clash.join(', ')}`, 'usage');
+  }
 
   if (WITH_GLOSSARY && WITHOUT_GLOSSARY) throw log.toolError('--with-glossary and --without-glossary exclude each other', 'usage');
   // The link is in the overview of every page, so one page can't decide about it.
@@ -102,6 +113,7 @@ async function main() {
   map = fs.existsSync(MAP_FILE) ? JSON.parse(fs.readFileSync(MAP_FILE, 'utf8')) : {};
   coursePath = `${config.baseUrl.replace(/\/$/, '')}/courses/${config.courseId}`;
   if (args.includes('--exam')) return runExam();
+  if (args.includes('--assignment')) return runAssignment();
 
   const renderer = createRenderer(config, { publicMarkers: PUBLIC_MARKERS });
   const glossary = WITH_GLOSSARY ? loadGlossary(ROOT) : null; // first: without terms nothing is sent to Canvas
@@ -439,6 +451,120 @@ async function runExam() {
 }
 
 // The page with `home: true`, if exactly one and published; warns (and returns null) otherwise.
+// --assignment: one assignment, nothing else. Pages, quizzes, exams, the PDF and the glossary are left alone.
+// The description is rendered like a page body, in the page's wrapper without the overview.
+async function runAssignment() {
+  const target = assignmentPath(ROOT, ASSIGNMENT_ARG);
+  if (!target) throw log.toolError(`--assignment ${ASSIGNMENT_ARG}: an assignment is a .md file in ${ASSIGNMENTS_DIR}/, e.g. ${ASSIGNMENTS_DIR}/opdracht-1.md`, 'usage');
+  if (!fs.existsSync(target.abs)) throw log.toolError(`--assignment ${ASSIGNMENT_ARG}: no such assignment in ${ASSIGNMENTS_DIR}/`, 'usage');
+  log.configure({ contentDir: ASSIGNMENTS_DIR }); // warnings about the description name assignments/<name>.md
+
+  log.progress('validate', 'Checking the assignment');
+  const raw = fs.readFileSync(target.abs, 'utf8');
+  const assignment = readAssignment(target.rel, raw);
+  for (const message of assignment.warnings) log.warning({ file: target.rel, code: 'assignment-setting', message }, `  ! ${message}`);
+  const renderer = createRenderer(config, {});
+  const analyzed = assignment.settings.title ? renderer.analyze(raw, target.name) : null;
+  if (analyzed) {
+    for (const q of analyzed.quizzes) assignment.problems.push(`${target.rel}: "${q.title}": a Test jezelf can't be in an assignment`);
+  }
+  for (const message of assignment.problems) log.warning({ file: target.rel, code: 'assignment-invalid', message }, `  ! ${message}`);
+
+  // Author markers ([CONTROLEREN], [NIET GETEST]) always stop an assignment from being sent.
+  const markerRe = new RegExp((config.blockingMarkers || ['[CONTROLEREN]', '[NIET GETEST]'])
+    .map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
+  const markers = [];
+  raw.split('\n').forEach((line, i) => {
+    if (!markerRe.test(line)) return;
+    markers.push(i + 1);
+    log.warning({ file: target.rel, line: i + 1, code: 'marker-blocking', message: `marker: ${line.trim().slice(0, 80)} (blocks sending)` },
+      `  ! marker ${target.rel}:${i + 1}: ${line.trim().slice(0, 80)}`);
+  });
+
+  // Images and files of the description, relative to assignments/, and the block logos.
+  const outDir = path.join(ROOT, 'out', ASSIGNMENTS_DIR);
+  const images = createImages({
+    root: ROOT, contentDir: path.join(ROOT, ASSIGNMENTS_DIR), outDir, map, config, coursePath, assetBaseUrl: ASSET_BASE_URL,
+  });
+  if (analyzed) {
+    for (const r of analyzed.imageRefs) images.collect(r.src, 'content', target.name, 'image', r.line);
+    for (const r of analyzed.fileRefs) images.collect(r.href, 'content', target.name, 'file', r.line);
+  }
+  for (const [name, b] of Object.entries(config.blocks || {})) if (b.logo) images.collect(b.logo, 'config', `blocks.${name}.logo`);
+
+  if (assignment.problems.length) {
+    throw log.toolError(`Not publishing: ${assignment.problems.length} problem(s) in ${target.rel}, see the warnings above.`, 'blocked-assignment');
+  }
+  if (!DRY && images.problems.length) {
+    throw log.toolError(`Not publishing: ${images.problems.length} image/file problem(s) in ${target.rel}, see the warnings above.`, 'blocked-images');
+  }
+  if (!DRY && markers.length) {
+    throw log.toolError(`Not publishing: ${markers.length} unresolved marker(s) in ${target.rel}, see the warnings above.`, 'blocked-markers');
+  }
+  let publish;
+  try {
+    publish = readDates(ROOT, PUBLISH_FILE);
+  } catch (err) {
+    throw log.toolError(err.message, 'config');
+  }
+
+  // Refuse before anything is written, images included.
+  const canvas = DRY ? null : new Canvas(config.baseUrl, process.env.CANVAS_TOKEN);
+  let prepared = null;
+  let uploaded = 0;
+  if (!DRY) {
+    log.progress('assignment', 'Looking up the assignment in Canvas');
+    prepared = await prepareAssignment({ canvas, config, map, assignment });
+    log.progress('files', 'Uploading images and files');
+    uploaded = await images.upload(canvas, saveMap);
+  }
+
+  log.progress('render', 'Rendering the description');
+  await renderer.highlight([analyzed]);
+  // Links to pages go to the page in Canvas (canvas-map.json); a page that was never sent gets a warning.
+  const pageHref = (file) => {
+    const entry = map[path.basename(file)];
+    return entry && entry.url ? `${coursePath}/pages/${entry.url}` : undefined;
+  };
+  const body = renderer.renderBody(analyzed, {
+    file: target.name,
+    resolvePage: pageHref,
+    resolveImage: (src, kind) => images.resolve(src, kind, DRY),
+    resolveFile: (href) => images.resolve(href, 'content', DRY, 'file'),
+    resolveQuiz: () => null,
+    fileKey: (href) => images.keyOf(href),
+  });
+  const description = assignmentLayout(body);
+  const summary = { assignment: target.rel, title: assignment.settings.title, points: assignment.settings.points };
+
+  if (DRY) {
+    fs.mkdirSync(outDir, { recursive: true });
+    const base = path.join(outDir, path.basename(target.rel, '.md'));
+    fs.writeFileSync(`${base}.html`, description);
+    fs.writeFileSync(`${base}.json`, JSON.stringify({ assignment: buildAssignmentPayload(assignment, { description, publish }) }, null, 2) + '\n');
+    const orphans = reportOrphanAssignments(ROOT, map);
+    return log.result({ dryRun: true, ...summary, files: images.count(), orphans: orphans.length },
+      `Dry run: assignment "${assignment.settings.title}" is valid; description and payload in out/${ASSIGNMENTS_DIR}.`);
+  }
+
+  log.progress('assignment', 'Sending the assignment to Canvas');
+  const r = await syncAssignment({ canvas, config, map, saveMap, assignment, prepared, description, publish, coursePath });
+  const orphans = reportOrphanAssignments(ROOT, map);
+  log.result({ dryRun: false, ...summary, action: r.action, url: r.url, filesUploaded: uploaded, orphans: orphans.length },
+    `Done: assignment "${assignment.settings.title}" ${r.action} -> ${r.url}`);
+}
+
+// The description's wrapper: the page's, without the overview and its column (.px_content leaves room
+// for the overview), so it gets the page's look in the assignment's own width.
+function assignmentLayout(body) {
+  const prefix = classPrefix(config);
+  const html = `<a id="${esc(topId(config))}"></a>\n${fillPrefix('<div class="px_page">\n<div class="px_assignment">\n', prefix)}`
+    + `${body}</div>\n</div>\n`;
+  const css = config.inlineCss && config.cssFile
+    ? pageColours(fillPrefix(fs.readFileSync(path.join(ROOT, config.cssFile), 'utf8'), prefix), config.colors) : null;
+  return css ? juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false }) : html;
+}
+
 function frontPageCandidate(pages) {
   const homes = pages.filter((p) => p.fm.home === true);
   if (homes.length > 1) {

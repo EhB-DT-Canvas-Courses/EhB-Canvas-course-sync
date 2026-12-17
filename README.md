@@ -36,7 +36,7 @@ npm run update                # update, then "npm ci" if the dependencies change
 | `sync.js`, `convert-pdf.js`, `build-theme.js`, `update.js`, `template.html`, `package.json`, `package-lock.json`, `README.md`, `.gitignore`, `lib/`, `css/`, `theme/`, `assets/`, `scripts/`, `.github/workflows/test.yml` | Replaced by the upstream version |
 | `test/` | Becomes an exact copy of upstream: files that are no longer upstream are removed, so the tests and golden snapshots always match the tool version |
 | `course.config.json`, `pdf.config.json` | Only **missing** keys are added (new options); every value you set stays as it is |
-| `content/`, `review/`, `exams/`, `exam-publish.json`, `glossary.json`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
+| `content/`, `review/`, `exams/`, `exam-publish.json`, `assignments/`, `assignment-publish.json`, `glossary.json`, `.env`, `canvas-map.json`, `out/`, `theme-upload/` | Never written |
 | Files only in the project (an extra logo in `assets/`, another workflow in `.github/workflows/`) | Kept, never deleted (except in `test/`) |
 
 - **Safe to undo.** In a git project the update stops when a tool file has uncommitted changes (`--force` overrides). Afterwards `git diff` shows exactly what changed; the script prints the `git restore` command that undoes it without touching course text.
@@ -80,6 +80,8 @@ Only `.md` files directly in `content/` are read; files whose name starts with `
 | `node sync.js --without-glossary` | Remove that link again. The page stays in Canvas. |
 | `node sync.js --exam exams/januari.md` | Send one exam to Canvas as a graded quiz, and nothing else (see "Exams"). |
 | `node sync.js --exam exams/januari.md --dry-run` | Check the exam and write its payload to `out/exams/januari.json`. |
+| `node sync.js --assignment assignments/opdracht-1.md` | Send one assignment to Canvas, and nothing else (see "Assignments"). |
+| `node sync.js --assignment assignments/opdracht-1.md --dry-run` | Check the assignment and write its payload and description to `out/assignments/opdracht-1.json` and `.html` (with `--asset-base-url` for a preview). |
 | `npm run pdf` | Whole course as one PDF in `out/pdf/` (see "PDF of the whole course"). Never touches Canvas. |
 | `npm run update` | Update the tool files from the upstream repository; `content/` and `review/` are never touched (see "Updating a course project"). |
 
@@ -299,6 +301,38 @@ A formula may use numbers, its variables, `+ - * / ^` (or `**`), brackets, `pi`,
 - **Hot spot images** go to the quiz's own storage (`media_upload_url`), not to the course Files, so students can't find them beforehand.
 - **An exam deleted in Canvas** is created again, with a warning. Renaming the file makes a new exam; the old one stays in Canvas. The tool never deletes an exam.
 
+## Assignments (`sync.js --assignment`)
+
+An assignment is a Canvas assignment, written in `assignments/<name>.md`, outside `content/`. A course publish never reads `assignments/`: an assignment goes to Canvas only with `node sync.js --assignment assignments/<name>.md`, one at a time.
+
+```markdown
+---
+title: Opdracht 1 – Een netwerk ontwerpen
+group: Opdrachten        # assignment group; created with weight 0 if it doesn't exist
+points: 20               # may be left out with grading: not-graded
+grading: points          # points | pass-fail | percent | not-graded
+submission: [upload, text]   # upload | text | url | media | on-paper | none (the last two on their own)
+fileTypes: pdf, docx     # only with upload; leave out for any type
+attempts: 1              # a number, or "onbeperkt" (the default)
+---
+
+Ontwerp het netwerk van ![het gebouw](images/gebouw.png) en lees eerst [module 2](module-2.md#subnetten).
+
+## Wat je indient
+...
+```
+
+The text is the description, written like a page and rendered by the same renderer: callouts, code, exercises, images and links to pages and their sections. It gets the page's look without the overview. A Test jezelf can't be in a description (`blocked-assignment`). Images and files are relative to `assignments/` (for example `assignments/images/`) and go to the course Files like a page's (`files.folder`, `files.hidden`). A link to a page goes to that page in Canvas, so it must have been published once (otherwise `link-unknown-page`).
+
+**What `--assignment` does:**
+
+- **Validates first.** A problem in the settings, a Test jezelf in the text (`blocked-assignment`), a missing image (`blocked-images`) or a `[CONTROLEREN]` / `[NIET GETEST]` marker (`blocked-markers`, also when nothing is published) stops it before Canvas is called. A dry run reports the same, but writes its output unless the settings are wrong.
+- **A new assignment is created unpublished and assigned to nobody** (`only_visible_to_overrides`, without overrides). You publish it and assign it in Canvas. After that the tool never changes its published state, who it is assigned to, or the weight of a group.
+- **Dates are not in the Markdown.** They come from `assignment-publish.json`, as for exams (`unlockAt`, `dueAt`, `lockAt`; `null` clears a date, a missing key leaves it alone; ignored by git).
+- **While the assignment is unpublished in Canvas, everything is sent.** Once it is published, only the title, the description and the dates. Points, grading, submission types (with file types and attempts) and the group are compared with what the tool sent last time (a hash in `canvas-map.json`, `_assignments`), not with Canvas: changed in the Markdown, the run is refused (`assignment-published`) before anything is written, images included; unchanged, they aren't sent, so a change you made by hand in Canvas stays. The tool reads only the assignment's `published` flag, nothing about students.
+- **Leaves what it doesn't manage.** Rubrics, peer review, group assignments, moderated or anonymous grading, plagiarism checks and "do not count towards the final grade" are never sent: set them in Canvas.
+- **An assignment deleted in Canvas** is created again, with a warning (`assignment-recreated`). Renaming the file makes a new assignment; every `--assignment` run reports the old one as an `orphan` (`kind: assignment`). The tool never deletes an assignment.
+
 ## PDF of the whole course
 
 ```bash
@@ -460,21 +494,22 @@ For programs that drive the tool (such as TI Cursusstudio), `node sync.js --json
 
 | `type` | Fields | When |
 |---|---|---|
-| `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`, `exam`; `note` for informational lines |
+| `progress` | `step`, `message` | Steps of the run: `parse`, `highlight`, `validate`, `pdf`, `pages`, `files`, `quizzes`, `render`, `frontpage`, `exam`, `assignment`; `note` for informational lines |
 | `warning` | `file`, `line`, `code`, `message` | Everything the human log shows with `!` |
 | `page` | `file`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `renamed`, `updated`, `skipped` (HTML unchanged). The glossary's page has `glossary.json` as its `file` |
 | `quiz` | `key`, `action`, `url` | Publish only. `action`: `created`, `adopted`, `updated`, `unchanged`, `recreated` |
 | `exam` | `file`, `action`, `url`, `questionsReplaced` | `--exam` publish only. `action`: `created`, `recreated`, `updated` (questions replaced), `settings` (only settings, dates and code) |
+| `assignment` | `file`, `action`, `url` | `--assignment` publish only. `action`: `created`, `recreated`, `updated` (everything sent), `text` (published in Canvas: only title, description and dates) |
 | `file` | `path`, `action`, `url` | Publish only. Images, downloads, block logos and the PDF (`pdf/<name>`). `action`: `uploaded`, `unchanged` |
-| `orphan` | `kind` (`quiz` or `page`), `key` or `file`, `url` | Publish only. Exists in Canvas, no longer in the Markdown; never deleted |
+| `orphan` | `kind` (`quiz`, `page` or `assignment`), `key` or `file`, `url` | Publish only (assignments: also a dry run). Exists in Canvas, no longer in the Markdown; never deleted |
 | `error` | `message`, `code`, `hint` (and `status` for a Canvas HTTP error) | The run failed; exit code 1 |
 | `result` | summary | Always the last line of a successful run |
 
-**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`, `exam-setting` (unknown setting, ignored), `exam-invalid`, `exam-recreated`.
+**Warning codes:** `marker-blocking` (marker on a published page: blocks publishing), `marker-allowed`, `image-missing`, `image-unsupported`, `image-outside-project`, `image-is-folder`, `image-no-alt`, `file-missing`, `file-outside-project`, `file-is-folder`, `link-unknown-page`, `quiz-invalid`, `quiz-experimental`, `quiz-heading-without-questions`, `quiz-questions-without-heading`, `quiz-recreated`, `quiz-adopted-ambiguous`, `home-multiple`, `home-unpublished`, `pdf-no-published-pages`, `network-retry`, `upload-retry`, `exam-setting` (unknown setting, ignored), `exam-invalid`, `exam-recreated`, `assignment-setting` (unknown setting, ignored), `assignment-invalid`, `assignment-recreated`.
 
-**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes`, `blocked-exam` (publish refused, see the warnings), `exam-published` (questions of a published exam changed; nothing written), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
+**Error codes:** `blocked-images`, `blocked-markers`, `blocked-quizzes`, `blocked-exam`, `blocked-assignment` (publish refused, see the warnings), `exam-published` (questions of a published exam changed; nothing written), `assignment-published` (points, grading, submission types or group of a published assignment changed; nothing written), `canvas-http`, `network`, `no-token`, `no-title`, `glossary` (missing, invalid or without terms), `config`, `usage`, `unknown`.
 
-**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, glossary: "created" | "updated" | "unchanged" | "unlinked" | null, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `--exam` ends with `{ dryRun, exam, title, questions }`, plus `points` in a dry run and `action`, `url`, `questionsReplaced` on a publish. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
+**Result:** a dry run gives `{ dryRun: true, only, pages, written: ["out/module-1.html", …], files, quizzes, questions, frontPage }`; a publish gives `{ dryRun: false, only, pages, pagesUpdated, pagesUnchanged, filesUploaded, quizzes: { created, adopted, updated, unchanged }, glossary: "created" | "updated" | "unchanged" | "unlinked" | null, pdf, frontPage: { file, url, action: "set" | "unchanged" } | null }`. `--exam` ends with `{ dryRun, exam, title, questions }`, plus `points` in a dry run and `action`, `url`, `questionsReplaced` on a publish. `--assignment` ends with `{ dryRun, assignment, title, points, orphans }`, plus `files` in a dry run and `action`, `url`, `filesUploaded` on a publish. `convert-pdf.js --json` ends with `{ pdfFile, name, hash, pageCount, parts, modules }`.
 
 ```bash
 node sync.js --dry-run --json | jq -c 'select(.type == "warning") | [.file, .line, .code]'
