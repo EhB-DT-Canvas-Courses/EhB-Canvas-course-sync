@@ -3,15 +3,14 @@
 // Checks the course content of this project with a dry run (`node sync.js --dry-run --json`).
 // Fails on every warning that needs a fix before publishing: an invalid quiz, a missing image or
 // download, an image without alt text, a link to an unknown page, a blocking marker. Allowed:
-// markers and a front page on unpublished pages (drafts), and experimental quiz types (a reminder
-// to check those questions in Canvas).
+// markers and a front page on unpublished pages (drafts).
 //
 //   node scripts/check-content.js        exit code 0: OK, 1: problems (listed with file and line)
 
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const ALLOWED = new Set(['marker-allowed', 'home-unpublished', 'quiz-experimental']);
+const ALLOWED = new Set(['marker-allowed', 'home-unpublished']);
 const root = path.resolve(__dirname, '..');
 
 const r = spawnSync(process.execPath, ['sync.js', '--dry-run', '--json'], { cwd: root, encoding: 'utf8' });
@@ -36,4 +35,4 @@ if (problems.length) {
   process.exit(1);
 }
 const allowed = events.filter((e) => e.type === 'warning').length;
-console.log(`✓ course content OK${allowed ? ` (${allowed} allowed warning(s): drafts and experimental quiz types)` : ''}`);
+console.log(`✓ course content OK${allowed ? ` (${allowed} allowed warning(s): drafts)` : ''}`);

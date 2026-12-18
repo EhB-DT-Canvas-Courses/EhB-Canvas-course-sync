@@ -40,6 +40,7 @@ const { syncExam } = require('./lib/examsync');
 const { ASSIGNMENTS_DIR, PUBLISH_FILE, assignmentPath, readAssignment, buildAssignmentPayload, readDates } = require('./lib/assignment');
 const { prepareAssignment, syncAssignment, reportOrphanAssignments } = require('./lib/assignmentsync');
 const { loadConfig } = require('./lib/config');
+const { RENAMES_FILE, readRenames, applyRenames } = require('./lib/renames');
 const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
 const { pageColours } = require('./lib/palette');
 const { loadGlossary, hasGlossary, renderGlossary, GLOSSARY_FILE } = require('./lib/glossary');
@@ -114,6 +115,7 @@ async function main() {
   coursePath = `${config.baseUrl.replace(/\/$/, '')}/courses/${config.courseId}`;
   if (args.includes('--exam')) return runExam();
   if (args.includes('--assignment')) return runAssignment();
+  moveRenamedPages();
 
   const renderer = createRenderer(config, { publicMarkers: PUBLIC_MARKERS });
   const glossary = WITH_GLOSSARY ? loadGlossary(ROOT) : null; // first: without terms nothing is sent to Canvas
@@ -176,11 +178,6 @@ async function main() {
     for (const msg of q.problems) {
       log.warning({ file: log.contentPath(q.file), line: q.line ?? null, code: 'quiz-invalid', message: msg }, `  ! ${msg}`);
     }
-  }
-  for (const q of quizzes) {
-    if (!q.experimental.length) continue;
-    const message = `${q.where}: uses ${q.experimental.join(', ')} (experimental): check these questions in Canvas after publishing`;
-    log.warning({ file: log.contentPath(q.file), line: q.line ?? null, code: 'quiz-experimental', message }, `  ! ${message}`);
   }
 
   // The page with `home: true` becomes the course's front page (at most one, and it must be published).
@@ -340,6 +337,7 @@ async function main() {
     const env = {
       file: p.file,
       resolvePage: (f) => byFile.get(path.basename(f))?.href,
+      resolveGraded,
       resolveImage: (src, kind) => images.resolve(src, kind, DRY),
       resolveFile: (href) => images.resolve(href, 'content', DRY, 'file'),
       resolveQuiz,
@@ -415,10 +413,6 @@ async function runExam() {
   const exam = readExam(ROOT, target.rel);
   for (const message of exam.warnings) log.warning({ file: target.rel, code: 'exam-setting', message }, `  ! ${message}`);
   for (const message of exam.problems) log.warning({ file: target.rel, code: 'exam-invalid', message }, `  ! ${message}`);
-  if (exam.quiz.experimental.length) {
-    const message = `${target.rel}: uses ${exam.quiz.experimental.join(', ')} (experimental): check these questions in Canvas after publishing`;
-    log.warning({ file: target.rel, code: 'quiz-experimental', message }, `  ! ${message}`);
-  }
   if (exam.problems.length) {
     throw log.toolError(`Not publishing: ${exam.problems.length} problem(s) in ${target.rel}, see the warnings above.`, 'blocked-exam');
   }
@@ -529,6 +523,7 @@ async function runAssignment() {
   const body = renderer.renderBody(analyzed, {
     file: target.name,
     resolvePage: pageHref,
+    resolveGraded,
     resolveImage: (src, kind) => images.resolve(src, kind, DRY),
     resolveFile: (href) => images.resolve(href, 'content', DRY, 'file'),
     resolveQuiz: () => null,
@@ -690,6 +685,32 @@ async function ensurePages(canvas, pages) {
   }
   saveMap();
   return remote;
+}
+
+/** A link to assignments/x.md or exams/x.md: the item in Canvas, as far as canvas-map.json knows it. */
+function resolveGraded(kind, rel) {
+  const entry = (map[kind === 'exams' ? '_exams' : '_assignments'] || {})[rel];
+  return entry && entry.url ? entry.url : undefined;
+}
+
+/**
+ * canvas-renames.json: pages renamed since the last publish keep their Canvas page and quizzes. The
+ * keys move in memory first; a real publish saves the map with the pages, a dry run never does.
+ */
+function moveRenamedPages() {
+  let renames;
+  try {
+    renames = readRenames(ROOT);
+  } catch (err) {
+    throw log.toolError(err.message, 'config');
+  }
+  if (!renames.length) return;
+  const { moved, conflicts } = applyRenames(map, renames);
+  for (const m of moved) log.note(`  note: ${m.from} is now ${m.to}: it keeps its Canvas page${m.quizzes ? ` and ${m.quizzes} quiz(zes)` : ''}`, { step: 'rename' });
+  for (const c of conflicts) {
+    const message = `${c.from} was renamed to ${c.to}, but canvas-map.json already has ${c.to}: the old entry is kept (${RENAMES_FILE})`;
+    log.warning({ file: log.contentPath(c.to), code: 'rename-conflict', message }, `  ! ${message}`);
+  }
 }
 
 function saveMap() { fs.writeFileSync(MAP_FILE, JSON.stringify(map, null, 2) + '\n'); }

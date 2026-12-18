@@ -34,7 +34,7 @@ const MIRRORED = ['test'];
 // Only missing keys are added.
 const MERGED = ['course.config.json', 'pdf.config.json'];
 // Never written, whatever happens.
-const PROTECTED = ['content', 'review', 'exams', 'exam-publish.json', 'assignments', 'assignment-publish.json', '.env', 'canvas-map.json', 'out', 'theme-upload', 'node_modules', '.git'];
+const PROTECTED = ['content', 'review', 'exams', 'exam-publish.json', 'assignments', 'assignment-publish.json', '.env', 'canvas-map.json', 'canvas-renames.json', 'out', 'theme-upload', 'node_modules', '.git'];
 const SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db']);
 
 // ---- arguments ----------------------------------------------------------------
