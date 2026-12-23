@@ -3,7 +3,7 @@
 Markdown → Canvas pages, with a generated course overview (Cursusoverzicht) on every page, syntax-highlighted code and a `cs_`-prefixed template that doesn't touch colleagues' courses.
 
 ```
-content/*.md ──► render (markdown-it) ──► highlight (Shiki) ──► + overview ──► template ──► juice (inline css/style.css) ──► Canvas API
+content/*.md ──► render (markdown-it) ──► highlight (Shiki) ──► + overview ──► template ──► inline css/style.css ──► Canvas API
 ```
 
 ## Setup

@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Course template — INLINED into every page by juice at build time.
+   Course template — INLINED into every page at build time (lib/inline.js).
    Only affects the generated pages (inline styles never leak to other courses).
    Keep here: everything a page needs to look right WITHOUT the theme CSS
    (Canvas mobile app, course copies to other sub-accounts, Commons, print).
-   Literal colours only: juice does not resolve CSS variables.
+   Literal colours only: lib/inline.js does not resolve CSS variables.
 
    Palette
      #25b4b1  accent (borders, rules)   — never behind white text (2.55:1, fails WCAG)
