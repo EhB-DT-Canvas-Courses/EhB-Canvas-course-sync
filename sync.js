@@ -27,8 +27,6 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const juiceModule = require('juice');
-const juice = juiceModule.default || juiceModule; // juice >= 12 ships an ESM-style default export
 const { createRenderer, slugify, esc } = require('./lib/render');
 const { renderToc } = require('./lib/toc');
 const { Canvas } = require('./lib/canvas');
@@ -42,6 +40,7 @@ const { prepareAssignment, syncAssignment, reportOrphanAssignments } = require('
 const { loadConfig } = require('./lib/config');
 const { RENAMES_FILE, readRenames, applyRenames } = require('./lib/renames');
 const { classPrefix, topId, fillPrefix } = require('./lib/prefix');
+const { inlineCss } = require('./lib/inline');
 const { pageColours } = require('./lib/palette');
 const { loadGlossary, hasGlossary, renderGlossary, GLOSSARY_FILE } = require('./lib/glossary');
 const log = require('./lib/log');
@@ -318,7 +317,7 @@ async function main() {
       .replace('{{toc}}', () => renderToc(pages, current, config, renderer.px, overviewLinks, { publicMarkers: PUBLIC_MARKERS }))
       .replace('{{content}}', () => body)
       .replace('{{title}}', () => title);
-    return css ? juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false }) : html;
+    return css ? inlineCss(html, css) : html;
   };
 
   let changed = 0;
@@ -557,7 +556,7 @@ function assignmentLayout(body) {
     + `${body}</div>\n</div>\n`;
   const css = config.inlineCss && config.cssFile
     ? pageColours(fillPrefix(fs.readFileSync(path.join(ROOT, config.cssFile), 'utf8'), prefix), config.colors) : null;
-  return css ? juice(html, { extraCss: css, removeStyleTags: true, preserveMediaQueries: false, applyWidthAttributes: false, applyHeightAttributes: false }) : html;
+  return css ? inlineCss(html, css) : html;
 }
 
 function frontPageCandidate(pages) {
