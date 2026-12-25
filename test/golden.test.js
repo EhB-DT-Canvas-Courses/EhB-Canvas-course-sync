@@ -29,3 +29,15 @@ test('dry run of the example content matches the golden snapshots', (t) => {
   assert.strictEqual(r.stdout, fs.readFileSync(path.join(GOLDEN, 'log.stdout.txt'), 'utf8'), 'human log (stdout) changed');
   assert.strictEqual(r.stderr, fs.readFileSync(path.join(GOLDEN, 'log.stderr.txt'), 'utf8'), 'human log (stderr) changed');
 });
+
+test('a slow computer gives the same colours in code', (t) => {
+  const project = makeProject();
+  t.after(() => project.cleanup());
+  // A clock on which every look at the time is a second later.
+  project.write('slow.js', 'let now = Date.now(); Date.now = () => (now += 1000);\n');
+
+  const r = project.run(['--dry-run'], 'sync.js', { NODE_OPTIONS: `--require "${path.join(project.dir, 'slow.js')}"` });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const page = 'module-1-oefeningen.html';
+  assert.ok(project.read(path.join('out', page)) === fs.readFileSync(path.join(GOLDEN, 'out', page), 'utf8'), 'code has other colours on a slow computer');
+});
